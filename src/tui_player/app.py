@@ -9,7 +9,7 @@ from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Center, Horizontal, Vertical
 from textual.widgets import Static
 
 from . import artwork, names
@@ -175,9 +175,18 @@ class PlayerApp(App):
 
     #main {
         layout: vertical;
-        align-horizontal: center;
         height: 1fr;
         padding: 1 2;
+    }
+
+    /* align-horizontal в #main не поможет: bounding box его детей занимает всю
+       ширину из-за строк с width: 1fr. Поэтому обложку и прогресс центрируем
+       в отдельных контейнерах, где bounding box — только сам виджет. */
+    #cover-row,
+    #progress-row {
+        width: 1fr;
+        height: auto;
+        align-horizontal: center;
     }
 
     #cover {
@@ -250,13 +259,15 @@ class PlayerApp(App):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="main"):
-            if HAS_TEXTUAL_IMAGE:
-                yield _CoverImage(id="cover")
-            else:
-                yield ViuCover()
+            with Center(id="cover-row"):
+                if HAS_TEXTUAL_IMAGE:
+                    yield _CoverImage(id="cover")
+                else:
+                    yield ViuCover()
             yield NamesArt()
             yield Static(id="album")
-            yield ProgressLine()
+            with Center(id="progress-row"):
+                yield ProgressLine()
             yield TransportBar()
 
     async def on_mount(self) -> None:

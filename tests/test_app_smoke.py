@@ -95,12 +95,38 @@ async def test_vertical_layout_order(tmp_path: Path):
         await pilot.pause()
         main = app.query_one("#main")
         assert [child.id for child in main.children] == [
-            "cover",
+            "cover-row",
             "names",
             "album",
-            "progress",
+            "progress-row",
             "transport",
         ]
+
+
+async def test_cover_and_progress_centered(tmp_path: Path, monkeypatch):
+    from PIL import Image as PILImage
+
+    cover = tmp_path / "cover.png"
+    PILImage.new("RGB", (300, 300), (20, 40, 60)).save(cover)
+    monkeypatch.setattr(
+        "tui_player.app.artwork.extract_cover", lambda path: cover
+    )
+
+    for size in ((140, 40), (80, 24)):
+        app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            main = app.query_one("#main")
+            content_center = main.region.x + main.region.width / 2
+            for selector in ("#cover", "#progress"):
+                region = app.query_one(selector).region
+                widget_center = region.x + region.width / 2
+                assert abs(widget_center - content_center) <= 1, (
+                    selector,
+                    size,
+                    widget_center,
+                    content_center,
+                )
 
 
 async def test_square_cover_sizing(tmp_path: Path):
