@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tui_player.app import ArtistLine, PlayerApp, ProgressLine, TitleArt, format_time
+from tui_player.app import NamesArt, PlayerApp, ProgressLine, format_time
 from tui_player.library import Track
 
 
@@ -77,8 +77,9 @@ async def test_app_loads_first_track(tmp_path: Path):
     async with app.run_test() as pilot:
         await pilot.pause()
         assert player.loaded and player.loaded[0].endswith("first.mp3")
-        assert app.query_one(TitleArt).text == "First"
-        assert app.query_one(ArtistLine).text == "Artist A"
+        names = app.query_one(NamesArt)
+        assert names.track == "First"
+        assert names.artist == "Artist A"
 
 
 async def test_theme_is_bratty(tmp_path: Path):
@@ -86,6 +87,40 @@ async def test_theme_is_bratty(tmp_path: Path):
     async with app.run_test() as pilot:
         await pilot.pause()
         assert app.theme == "bratty"
+
+
+async def test_vertical_layout_order(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        main = app.query_one("#main")
+        assert [child.id for child in main.children] == [
+            "cover",
+            "names",
+            "album",
+            "progress",
+            "transport",
+        ]
+
+
+async def test_square_cover_sizing(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.pause()
+        cover = app.query_one("#cover")
+        width = int(cover.styles.width.value)
+        height = int(cover.styles.height.value)
+        assert 4 <= height <= 26
+        assert width == height * 2  # квадрат по пикселям (клетка ~1:2)
+
+
+async def test_small_window_fits(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        for selector in ("#album", "#progress", "#transport"):
+            region = app.query_one(selector).region
+            assert region.bottom <= 24, selector
 
 
 async def test_next_and_prev(tmp_path: Path):
@@ -154,22 +189,8 @@ async def test_transport_glyphs_clickable(tmp_path: Path):
         assert player.loaded[-1].endswith("first.mp3")
 
 
-async def test_stacked_layout_on_large_terminal(tmp_path: Path):
-    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
-    async with app.run_test(size=(140, 40)) as pilot:
-        await pilot.pause()
-        assert app.query_one("#main").has_class("stacked")
-
-
-async def test_side_by_side_on_small_terminal(tmp_path: Path):
-    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
-    async with app.run_test(size=(80, 24)) as pilot:
-        await pilot.pause()
-        assert not app.query_one("#main").has_class("stacked")
-
-
 async def test_empty_library(tmp_path: Path):
     app = PlayerApp([], player=FakePlayer())
     async with app.run_test() as pilot:
         await pilot.pause()
-        assert app.query_one(TitleArt).text == "No audio files found"
+        assert app.query_one(NamesArt).track == "No audio files found"

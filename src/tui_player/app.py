@@ -1,4 +1,4 @@
-"""Textual-приложение: раскладка, горячие клавиши и обновление прогресса."""
+"""Textual-приложение: вертикальная раскладка, крупные имена и прогресс."""
 
 from __future__ import annotations
 
@@ -12,19 +12,28 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Static
 
-from . import artwork, bigtext
+from . import artwork, names
 from .library import Track
 from .mpv import MpvError, MpvPlayer
 from .themes import BRATTY, LIME
+
+try:  # настоящие пиксели через TGP/Sixel в поддерживаемых терминалах
+    from textual_image.widget import Image as _CoverImage
+
+    HAS_TEXTUAL_IMAGE = True
+except Exception:  # pragma: no cover - зависит от окружения
+    _CoverImage = None
+    HAS_TEXTUAL_IMAGE = False
 
 BAR_FULL = "━"
 BAR_EMPTY = "─"
 BAR_KNOB = "●"
 BAR_DIM = "#3a3a3a"
 
-# Ниже этой ширины/высоты обложка стоит слева, выше — сверху по центру.
-STACKED_MIN_WIDTH = 100
-STACKED_MIN_HEIGHT = 30
+# Обложка занимает заметную часть высоты, но оставляет место тексту.
+COVER_MAX_HEIGHT = 26
+# Отступы, альбом, прогресс и кнопки — всё, кроме обложки и имён.
+CHROME_ROWS = 10
 
 
 def format_time(seconds: float | None) -> str:
@@ -49,8 +58,8 @@ def bar_geometry(
     return start, bar_width, left, right
 
 
-class CoverArt(Static):
-    """Рисует обложку ANSI-блоками (viu) под текущий размер виджета."""
+class ViuCover(Static):
+    """Запасной рендер обложки ANSI-блоками, если textual-image недоступен."""
 
     def __init__(self) -> None:
         super().__init__(id="cover")
@@ -72,38 +81,23 @@ class CoverArt(Static):
         return image
 
 
-class TitleArt(Static):
-    """Крупный ASCII-арт заголовка."""
+class NamesArt(Static):
+    """Крупная строка «ТРЕК - ИСПОЛНИТЕЛЬ»: трек белый, исполнитель серый."""
 
     def __init__(self) -> None:
-        super().__init__(id="title")
-        self.text = ""
+        super().__init__(id="names")
+        self.track = ""
+        self.artist = ""
 
-    def set_text(self, text: str) -> None:
-        self.text = text
+    def set_track(self, track: str, artist: str) -> None:
+        self.track = track
+        self.artist = artist
         self.refresh()
 
     def render(self) -> Text:
         if self.size.width <= 0:
             return Text("")
-        return bigtext.title_text(self.text, self.size.width)
-
-
-class ArtistLine(Static):
-    """Жирный верхний регистр с разрядкой."""
-
-    def __init__(self) -> None:
-        super().__init__(id="artist")
-        self.text = ""
-
-    def set_text(self, text: str) -> None:
-        self.text = text
-        self.refresh()
-
-    def render(self) -> Text:
-        if self.size.width <= 0:
-            return Text("")
-        return bigtext.artist_text(self.text, self.size.width)
+        return names.names_text(self.track, self.artist, self.size.width)
 
 
 class ProgressLine(Static):
@@ -124,10 +118,7 @@ class ProgressLine(Static):
         if width <= 0:
             return Text("")
 
-        start, bar_width, left, right = bar_geometry(
-            width, self.position, self.duration
-        )
-        del start  # нужен только для кликов
+        _, bar_width, left, right = bar_geometry(width, self.position, self.duration)
         ratio = 0.0 if self.duration <= 0 else min(1.0, self.position / self.duration)
         filled = min(int(ratio * bar_width), bar_width)
 
@@ -175,7 +166,7 @@ class TransportBar(Horizontal):
 
 
 class PlayerApp(App):
-    """Минимальный аудиоплеер: обложка, теги, play/pause и перемотка."""
+    """Минимальный аудиоплеер: обложка сверху, имена, прогресс, кнопки."""
 
     CSS = """
     Screen {
@@ -183,56 +174,31 @@ class PlayerApp(App):
     }
 
     #main {
-        layout: horizontal;
+        layout: vertical;
+        align-horizontal: center;
         height: 1fr;
         padding: 1 2;
     }
 
-    #main.stacked {
-        layout: vertical;
-        align-horizontal: center;
-    }
-
     #cover {
-        width: 2fr;
-        height: 1fr;
+        margin-bottom: 1;
         content-align: center middle;
         overflow: hidden;
     }
 
-    #main.stacked #cover {
-        width: 60;
-        height: 22;
-        margin-bottom: 1;
-    }
-
-    #info {
-        width: 3fr;
-        height: 1fr;
-        padding: 1 3;
-    }
-
-    #main.stacked #info {
+    #names {
         width: 1fr;
         height: auto;
-        padding: 0 2;
-    }
-
-    #title {
-        height: auto;
-        color: $accent;
-    }
-
-    #artist {
-        height: auto;
-        color: $foreground;
-        text-style: bold;
-        margin-top: 1;
+        text-align: center;
+        padding: 0 1;
     }
 
     #album {
+        width: 1fr;
         height: auto;
+        text-align: center;
         color: $text-muted;
+        text-style: bold;
         margin-top: 1;
         margin-bottom: 1;
     }
@@ -243,6 +209,7 @@ class PlayerApp(App):
     }
 
     #transport {
+        width: 1fr;
         height: 1;
         margin-top: 1;
         align-horizontal: center;
@@ -258,14 +225,6 @@ class PlayerApp(App):
     GlyphButton:hover {
         background: $panel;
         color: $foreground;
-    }
-
-    #main.stacked #title,
-    #main.stacked #artist,
-    #main.stacked #album,
-    #main.stacked #progress,
-    #main.stacked #transport {
-        text-align: center;
     }
     """
 
@@ -288,17 +247,17 @@ class PlayerApp(App):
         self.player = player or MpvPlayer()
         self._eof_handled = False
         self._closed = False
-        self._stacked: bool | None = None
 
     def compose(self) -> ComposeResult:
-        with Horizontal(id="main"):
-            yield CoverArt()
-            with Vertical(id="info"):
-                yield TitleArt()
-                yield ArtistLine()
-                yield Static(id="album")
-                yield ProgressLine()
-                yield TransportBar()
+        with Vertical(id="main"):
+            if HAS_TEXTUAL_IMAGE:
+                yield _CoverImage(id="cover")
+            else:
+                yield ViuCover()
+            yield NamesArt()
+            yield Static(id="album")
+            yield ProgressLine()
+            yield TransportBar()
 
     async def on_mount(self) -> None:
         self.theme = "bratty"
@@ -307,50 +266,82 @@ class PlayerApp(App):
         try:
             await self.player.start()
         except MpvError as error:
-            self.query_one(TitleArt).set_text(str(error))
+            self._show_message(str(error))
             return
 
         if not self.tracks:
-            self.query_one(TitleArt).set_text("No audio files found")
-            self.query_one(ArtistLine).set_text(
-                "Pass a file or folder: player ~/Музыка"
+            self._show_message(
+                "No audio files found",
+                "Pass a file or folder: player ~/Музыка",
             )
             return
 
         await self._load(0)
         self.set_interval(0.25, self._tick)
 
-    def _apply_layout(self) -> None:
-        stacked = (
-            self.size.width >= STACKED_MIN_WIDTH
-            and self.size.height >= STACKED_MIN_HEIGHT
-        )
-        if stacked == self._stacked:
-            return
-        self._stacked = stacked
+    def _show_message(self, title: str, subtitle: str = "") -> None:
+        self.query_one(NamesArt).set_track(title, "")
+        self.query_one("#album", Static).update(subtitle)
+        self._set_cover(None)
+        self._apply_layout()
 
+    def _apply_layout(self) -> None:
+        width, height = self.size.width, self.size.height
+        names_lines = 1
         try:
-            self.query_one("#main").set_class(stacked, "stacked")
-            self.query_one(CoverArt).refresh()
-            self.query_one(TitleArt).refresh()
+            names_widget = self.query_one(NamesArt)
+            rendered = names.names_text(
+                names_widget.track, names_widget.artist, max(1, width - 4)
+            )
+            names_lines = max(1, len(rendered.plain.splitlines()))
+        except Exception:
+            pass
+
+        cover_height = max(
+            4,
+            min(
+                height - names_lines - CHROME_ROWS,
+                width // 2 - 2,
+                COVER_MAX_HEIGHT,
+            ),
+        )
+        try:
+            cover = self.query_one("#cover")
+            cover.styles.width = cover_height * 2
+            cover.styles.height = cover_height
+
+            progress = self.query_one(ProgressLine)
+            progress.styles.width = max(20, min(width - 8, 72))
         except Exception:
             pass
 
     def on_resize(self, event: events.Resize) -> None:
         self._apply_layout()
 
+    def _set_cover(self, path) -> None:
+        try:
+            if HAS_TEXTUAL_IMAGE:
+                cover = self.query_one("#cover", _CoverImage)
+                if path is None:
+                    cover.display = False
+                else:
+                    cover.image = path
+                    cover.display = True
+            else:
+                self.query_one(ViuCover).set_cover(path)
+        except Exception:
+            pass
+
     async def _load(self, index: int) -> None:
         self.index = index
         track = self.tracks[index]
         self._eof_handled = False
 
-        self.query_one(TitleArt).set_text(track.display_title)
-        self.query_one(ArtistLine).set_text(track.display_artist)
-        self.query_one("#album", Static).update(track.album)
-
-        cover = artwork.extract_cover(track.path)
-        self.query_one(CoverArt).set_cover(cover)
+        self.query_one(NamesArt).set_track(track.display_title, track.display_artist)
+        self.query_one("#album", Static).update(track.album.upper())
+        self._set_cover(artwork.extract_cover(track.path))
         self.query_one(ProgressLine).set(0, track.duration)
+        self._apply_layout()
 
         try:
             await self.player.load(track.path)

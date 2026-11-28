@@ -13,9 +13,9 @@
 - Python 3.14, Textual 8.x — UI
 - mpv — воспроизведение через JSON IPC (unix-сокет), `src/tui_player/mpv.py`
 - mutagen — теги, `src/tui_player/library.py`
-- ffmpeg — извлечение встроенной обложки, viu — рендер ANSI-полублоками
-  (chafa — только фолбэк), `src/tui_player/artwork.py`
-- pyfiglet — крупный ASCII-арт заголовка, `src/tui_player/bigtext.py`
+- ffmpeg — извлечение встроенной обложки, `src/tui_player/artwork.py`
+- textual-image (+pillow) — пиксельный рендер обложки через TGP/Sixel;
+  `viu` — запасной рендер полублоками
 - тема `bratty` (чёрный фон, лаймовый акцент) — `src/tui_player/themes.py`
 
 ## Команды
@@ -29,8 +29,8 @@ bash scripts/install.sh       # установить команду player и .d
 ## Структура
 
 - `src/tui_player/__main__.py` — разбор argv (файлы, папка, `file://`, пусто)
-- `src/tui_player/app.py` — Textual App, виджеты, биндинги, клики, адаптив
-- `src/tui_player/bigtext.py` — крупный заголовок (pyfiglet) и артист
+- `src/tui_player/app.py` — Textual App, виджеты, биндинги, клики, раскладка
+- `src/tui_player/names.py` — строка «ТРЕК - ИСПОЛНИТЕЛЬ» (без ASCII-арта)
 - `src/tui_player/themes.py` — тема `bratty`
 - `src/tui_player/mpv.py` — async JSON-IPC клиент
 - `src/tui_player/library.py` — `Track`, `scan`, `load_track`
@@ -49,10 +49,14 @@ bash scripts/install.sh       # установить команду player и .d
   `FakePlayer` из `tests/test_app_smoke.py`. Не поднимай настоящий mpv.
 - Клавиши: `space`, `←/→`, `shift+←/→`, `n/p`, `q`. Мышь: клик по полосе
   прогресса = перемотка в место, клик по глифам `⏮ ⏯ ⏭` = управление.
-- Раскладка адаптивная: при `width >= 100` и `height >= 30` контейнеру
-  `#main` добавляется класс `stacked` (обложка сверху по центру).
-- pyfiglet рендерится с `width=10000`, чтобы не было переноса: длинные
-  заголовки должны обрезаться, а не превращаться в простыню.
+- Раскладка всегда вертикальная: обложка сверху по центру, под ней имена,
+  альбом, прогресс, кнопки. Никакого side-by-side.
+- Высота обложки адаптивная: `_apply_layout` вычитает реальную высоту строки
+  имён и фиксированный `CHROME_ROWS`, чтобы всё помещалось в маленьком окне.
+- Имена — обычный жирный капс без ASCII-арта: `names.names_text`.
+  Трек белый, исполнитель серый. Не возвращай pyfiglet/арт.
+- `textual-image` выбирает протокол автоматически; в headless-тестах он
+  безопасен, но обложку в тестах не проверяй визуально.
 
 ## Стиль
 
