@@ -1,4 +1,4 @@
-"""Обложки: достаём картинку из тегов (ffmpeg) и рисуем её ANSI-блоками (chafa)."""
+"""Обложки: достаём картинку из тегов (ffmpeg) и рисуем её ANSI-блоками (viu)."""
 
 from __future__ import annotations
 
@@ -58,22 +58,31 @@ def extract_cover(track_path: Path) -> Path | None:
 
 @lru_cache(maxsize=48)
 def _render(cover: str, width: int, height: int) -> str:
-    size = f"{width}x{height}"
-
-    chafa = shutil.which("chafa")
-    if chafa:
-        result = subprocess.run(
-            [chafa, "--format", "symbols", "--colors", "full", "--size", size, cover],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode == 0:
-            return result.stdout.rstrip("\n")
-
+    # viu даёт более приятные полублоки с truecolor.
     viu = shutil.which("viu")
     if viu:
         result = subprocess.run(
-            [viu, "--blocks", "--width", str(width), cover],
+            [viu, "--blocks", "--width", str(width), "--height", str(height), cover],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.rstrip("\n")
+
+    # Фолбэк, если viu не установлен или не справился.
+    chafa = shutil.which("chafa")
+    if chafa:
+        result = subprocess.run(
+            [
+                chafa,
+                "--format",
+                "symbols",
+                "--colors",
+                "full",
+                "--size",
+                f"{width}x{height}",
+                cover,
+            ],
             capture_output=True,
             text=True,
         )

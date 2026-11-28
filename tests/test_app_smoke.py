@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tui_player.app import PlayerApp, format_time
+from tui_player.app import ArtistLine, PlayerApp, ProgressLine, TitleArt, format_time
 from tui_player.library import Track
 
 
@@ -13,6 +13,7 @@ class FakePlayer:
         self.loaded: list[str] = []
         self.paused = False
         self.seeks: list[float] = []
+        self.absolute_seeks: list[float] = []
         self.position = 3.0
         self.duration = 10.0
         self.eof = False
@@ -36,6 +37,9 @@ class FakePlayer:
 
     async def seek(self, seconds: float) -> None:
         self.seeks.append(seconds)
+
+    async def seek_absolute(self, seconds: float) -> None:
+        self.absolute_seeks.append(seconds)
 
     async def try_get_property(self, name, default=None):
         if name == "time-pos":
@@ -73,9 +77,15 @@ async def test_app_loads_first_track(tmp_path: Path):
     async with app.run_test() as pilot:
         await pilot.pause()
         assert player.loaded and player.loaded[0].endswith("first.mp3")
-        title = app.query_one("#title")
-        assert "First" in str(title.render())
-        assert "Artist A" in str(app.query_one("#artist").render())
+        assert app.query_one(TitleArt).text == "First"
+        assert app.query_one(ArtistLine).text == "Artist A"
+
+
+async def test_theme_is_bratty(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        assert app.theme == "bratty"
 
 
 async def test_next_and_prev(tmp_path: Path):
@@ -108,10 +118,58 @@ async def test_seek_and_pause(tmp_path: Path):
         assert 5 in player.seeks
 
 
-async def test_empty_library(tmp_path: Path):
+async def test_click_progress_seeks(tmp_path: Path):
     player = FakePlayer()
-    app = PlayerApp([], player=player)
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        progress = app.query_one(ProgressLine)
+        width = progress.size.width
+        await pilot.click(progress, offset=(width // 2, 0))
+        await pilot.pause()
+
+        assert player.absolute_seeks, "клик по прогрессу не вызвал seek_absolute"
+        fraction = player.absolute_seeks[-1] / 10.0
+        assert 0.35 <= fraction <= 0.65
+
+
+async def test_transport_glyphs_clickable(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
 
     async with app.run_test() as pilot:
         await pilot.pause()
-        assert "No audio files found" in str(app.query_one("#title").render())
+
+        await pilot.click("#btn-next")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("second.mp3")
+
+        await pilot.click("#btn-play")
+        await pilot.pause()
+        assert player.paused is True
+
+        await pilot.click("#btn-prev")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("first.mp3")
+
+
+async def test_stacked_layout_on_large_terminal(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        assert app.query_one("#main").has_class("stacked")
+
+
+async def test_side_by_side_on_small_terminal(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        assert not app.query_one("#main").has_class("stacked")
+
+
+async def test_empty_library(tmp_path: Path):
+    app = PlayerApp([], player=FakePlayer())
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        assert app.query_one(TitleArt).text == "No audio files found"

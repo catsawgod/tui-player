@@ -128,6 +128,9 @@ class MpvPlayer:
     async def seek(self, seconds: float) -> None:
         await self.command("seek", float(seconds), "relative")
 
+    async def seek_absolute(self, seconds: float) -> None:
+        await self.command("seek", float(seconds), "absolute")
+
     async def close(self) -> None:
         if self._reader_task is not None:
             self._reader_task.cancel()
