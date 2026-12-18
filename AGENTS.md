@@ -16,6 +16,8 @@
 - ffmpeg — извлечение встроенной обложки, `src/tui_player/artwork.py`
 - textual-image (+pillow) — пиксельный рендер обложки через TGP/Sixel;
   `viu` — запасной рендер полублоками
+- LRCLIB через `urllib` — автопоиск синхронизированной лирики,
+  `src/tui_player/lyrics.py` (без новых зависимостей)
 - тема `bratty` (чёрный фон, лаймовый акцент) — `src/tui_player/themes.py`
 
 ## Команды
@@ -29,7 +31,9 @@ bash scripts/install.sh       # установить команду player и .d
 ## Структура
 
 - `src/tui_player/__main__.py` — разбор argv (файлы, папка, `file://`, пусто)
-- `src/tui_player/app.py` — Textual App, виджеты, биндинги, клики, раскладка
+- `src/tui_player/app.py` — Textual App, виджеты, биндинги, клики, раскладка,
+  экран лирики `LyricsView`
+- `src/tui_player/lyrics.py` — парсер LRC, кэш, LRCLIB (`/api/get` + search)
 - `src/tui_player/names.py` — строка «ТРЕК - ИСПОЛНИТЕЛЬ» (без ASCII-арта)
 - `src/tui_player/themes.py` — тема `bratty`
 - `src/tui_player/mpv.py` — async JSON-IPC клиент
@@ -47,8 +51,20 @@ bash scripts/install.sh       # установить команду player и .d
   это ок для обложек, но не добавляй туда долгих операций в рендере.
 - TUI-тесты — через `async with App.run_test(size=(w, h)) as pilot` и
   `FakePlayer` из `tests/test_app_smoke.py`. Не поднимай настоящий mpv.
-- Клавиши: `space`, `←/→`, `shift+←/→`, `n/p`, `q`. Мышь: клик по полосе
-  прогресса = перемотка в место, клик по глифам `⏮ ⏯ ⏭` = управление.
+- Клавиши: `space`, `←/→`, `shift+←/→`, `n/p`, `l` (экран лирики), `L`
+  (переискать лирику), `q`. Мышь: клик по полосе прогресса = перемотка
+  в место, клик по глифам `⏮ ⏯ ⏭` = управление.
+- Лирика: источник — сайдкар `.lrc` → кэш `~/.cache/tui-player/lyrics/` →
+  LRCLIB. Показываем только `syncedLyrics`; поиск идёт в фоне через
+  `asyncio.to_thread` + `LYRICS_DEBOUNCE`, устаревшие ответы отбрасываются
+  по `_lyrics_generation`. Никогда не блокируй `_load` сетью.
+- В тестах приложения автофикстура ставит `TUI_PLAYER_NO_LYRICS=1`, чтобы
+  не ходить в LRCLIB. Для тестов лирики переменную удаляют и подменяют
+  `lyrics.load_lyrics`. Не делай реальных сетевых запросов в тестах.
+- `LyricsView` рендерит экран лирики вручную: перенос строк, окно вокруг
+  текущей, текущая строка — `LIME`, остальные — приглушённые. В обычном
+  режиме `#lyrics` скрыт, `#cover-row` и `#album` видимы; в режиме лирики
+  наоборот, строка имён, прогресс и кнопки остаются.
 - Раскладка всегда вертикальная: обложка сверху по центру, под ней имена,
   альбом, прогресс, кнопки. Никакого side-by-side.
 - **Не центрируй детей через `align-horizontal` у `#main`**: Textual двигает

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import textwrap
+from bisect import bisect_right
 
 from rich.align import Align
 from rich.text import Text
@@ -12,8 +14,9 @@ from textual.binding import Binding
 from textual.containers import Center, Horizontal, Vertical
 from textual.widgets import Static
 
-from . import artwork, names
+from . import artwork, lyrics, names
 from .library import Track
+from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
 from .themes import BRATTY, LIME
 
@@ -34,6 +37,11 @@ BAR_DIM = "#3a3a3a"
 COVER_MAX_HEIGHT = 26
 # Отступы, альбом, прогресс и кнопки — всё, кроме обложки и имён.
 CHROME_ROWS = 10
+
+LYRICS_SEARCHING = "Searching lyrics…"
+LYRICS_NONE = "No synced lyrics"
+LYRICS_DEBOUNCE = 0.3
+LYRICS_HINT = "L — search again"
 
 
 def format_time(seconds: float | None) -> str:
@@ -98,6 +106,111 @@ class NamesArt(Static):
         if self.size.width <= 0:
             return Text("")
         return names.names_text(self.track, self.artist, self.size.width)
+
+
+class LyricsView(Static):
+    """Экран синхронизированной лирики: текущая строка по центру."""
+
+    def __init__(self) -> None:
+        super().__init__(id="lyrics")
+        self._lines: list[LyricLine] = []
+        self._times: tuple[float, ...] = ()
+        self._status = ""
+        self._position = 0.0
+        self._current = -1
+
+    def set_lines(self, lines: list[LyricLine], status: str = "") -> None:
+        self._lines = list(lines)
+        self._times = tuple(line.time for line in self._lines)
+        self._status = status
+        self._current = self._index_at(self._position)
+        self.refresh()
+
+    def set_status(self, status: str) -> None:
+        if status != self._status:
+            self._status = status
+            self.refresh()
+
+    def set_position(self, position: float | None) -> None:
+        self._position = max(0.0, float(position or 0))
+        current = self._index_at(self._position)
+        if current != self._current:
+            self._current = current
+            self.refresh()
+
+    def _index_at(self, position: float) -> int:
+        if not self._times:
+            return -1
+        index = bisect_right(self._times, position + 1e-6) - 1
+        return index if index >= 0 else -1
+
+    def _rows(self, width: int) -> list[tuple[int, str]]:
+        rows: list[tuple[int, str]] = []
+        for index, line in enumerate(self._lines):
+            if not line.text:
+                rows.append((index, ""))
+                continue
+            parts = textwrap.wrap(
+                line.text,
+                width=max(1, width),
+                break_long_words=True,
+                break_on_hyphens=False,
+            )
+            rows.extend((index, part) for part in (parts or [""]))
+        return rows
+
+    def render(self) -> Text | Align:
+        width, height = self.size.width, self.size.height
+        if width <= 0 or height <= 0:
+            return Text("")
+
+        if not self._lines:
+            if not self._status:
+                return Text("")
+            message = self._status
+            if self._status == LYRICS_NONE:
+                message = f"{LYRICS_NONE}\n{LYRICS_HINT}"
+            return Align.center(Text(message, style="dim"), vertical="middle")
+
+        rows = self._rows(width)
+        if not rows:
+            return Text("")
+
+        if self._current >= 0:
+            anchor = next(
+                (
+                    index
+                    for index, (line_index, _) in enumerate(rows)
+                    if line_index == self._current
+                ),
+                0,
+            )
+        else:
+            anchor = 0
+
+        if len(rows) <= height:
+            top = (height - len(rows)) // 2
+            visible: list[tuple[int, str] | None] = (
+                [None] * top + rows + [None] * (height - top - len(rows))
+            )
+        else:
+            start = max(0, min(anchor - height // 2, len(rows) - height))
+            visible = rows[start : start + height]
+
+        text = Text()
+        for position, row in enumerate(visible):
+            if position:
+                text.append("\n")
+            if row is None:
+                continue
+            line_index, content = row
+            if not content:
+                continue
+            if line_index == self._current:
+                text.append(content, style=f"bold {LIME}")
+            else:
+                text.append(content, style=f"dim {names.ARTIST_COLOR}")
+        return text
 
 
 class ProgressLine(Static):
@@ -212,6 +325,14 @@ class PlayerApp(App):
         margin-bottom: 1;
     }
 
+    #lyrics {
+        display: none;
+        width: 1fr;
+        height: 1fr;
+        text-align: center;
+        padding: 0 1;
+    }
+
     #progress {
         height: 1;
         margin-top: 1;
@@ -245,6 +366,8 @@ class PlayerApp(App):
         Binding("shift+right", "seek_forward_long", "+30s"),
         Binding("n", "next_track", "Next"),
         Binding("p", "prev_track", "Prev"),
+        Binding("l", "toggle_lyrics", "Lyrics"),
+        Binding("L", "refresh_lyrics", "Reload lyrics"),
         Binding("q", "quit", "Quit"),
     ]
 
@@ -256,6 +379,11 @@ class PlayerApp(App):
         self.player = player or MpvPlayer()
         self._eof_handled = False
         self._closed = False
+        self._lyrics_mode = False
+        self._lyrics_generation = 0
+        self._lyrics_task: asyncio.Task | None = None
+        self._lyrics_lines: list[LyricLine] = []
+        self._lyrics_misses: set[str] = set()
 
     def compose(self) -> ComposeResult:
         with Vertical(id="main"):
@@ -266,12 +394,14 @@ class PlayerApp(App):
                     yield ViuCover()
             yield NamesArt()
             yield Static(id="album")
+            yield LyricsView()
             with Center(id="progress-row"):
                 yield ProgressLine()
             yield TransportBar()
 
     async def on_mount(self) -> None:
         self.theme = "bratty"
+        self.query_one(LyricsView).display = False
         self._apply_layout()
 
         try:
@@ -294,6 +424,12 @@ class PlayerApp(App):
         self.query_one(NamesArt).set_track(title, "")
         self.query_one("#album", Static).update(subtitle)
         self._set_cover(None)
+        self._lyrics_lines = []
+        self._lyrics_generation += 1
+        try:
+            self.query_one(LyricsView).set_lines([], "")
+        except Exception:
+            pass
         self._apply_layout()
 
     def _apply_layout(self) -> None:
@@ -352,6 +488,8 @@ class PlayerApp(App):
         self.query_one("#album", Static).update(track.album.upper())
         self._set_cover(artwork.extract_cover(track.path))
         self.query_one(ProgressLine).set(0, track.duration)
+        self.query_one(LyricsView).set_position(0)
+        self._begin_lyrics_lookup(track)
         self._apply_layout()
 
         try:
@@ -359,6 +497,62 @@ class PlayerApp(App):
             await self.player.set_pause(False)
         except (MpvError, asyncio.TimeoutError):
             pass
+
+    def _begin_lyrics_lookup(self, track: Track, *, refresh: bool = False) -> None:
+        """Сбрасывает экран и запускает поиск в фоне, не задерживая mpv."""
+        self._lyrics_generation += 1
+        generation = self._lyrics_generation
+        self._lyrics_lines = []
+        view = self.query_one(LyricsView)
+
+        if not lyrics.enabled():
+            view.set_lines([], "")
+            return
+
+        key = lyrics.cache_key(track)
+        if refresh:
+            self._lyrics_misses.discard(key)
+        elif key in self._lyrics_misses:
+            view.set_lines([], LYRICS_NONE)
+            return
+
+        view.set_lines([], LYRICS_SEARCHING)
+        self._lyrics_task = asyncio.create_task(
+            self._lookup_lyrics(track, generation, refresh)
+        )
+
+    async def _lookup_lyrics(
+        self, track: Track, generation: int, refresh: bool
+    ) -> None:
+        try:
+            await asyncio.sleep(LYRICS_DEBOUNCE)
+            if generation != self._lyrics_generation:
+                return
+
+            lines = await asyncio.to_thread(
+                lyrics.load_lyrics, track, refresh=refresh
+            )
+            if generation != self._lyrics_generation:
+                return
+
+            key = lyrics.cache_key(track)
+            view = self.query_one(LyricsView)
+            if lines:
+                self._lyrics_misses.discard(key)
+                self._lyrics_lines = list(lines)
+                view.set_lines(lines)
+            else:
+                self._lyrics_misses.add(key)
+                view.set_lines([], LYRICS_NONE)
+            self._apply_layout()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            if generation == self._lyrics_generation:
+                try:
+                    self.query_one(LyricsView).set_lines([], LYRICS_NONE)
+                except Exception:
+                    pass
 
     async def _tick(self) -> None:
         if not self.tracks:
@@ -373,6 +567,7 @@ class PlayerApp(App):
             return
 
         self.query_one(ProgressLine).set(position, duration)
+        self.query_one(LyricsView).set_position(position)
 
         if eof and not self._eof_handled:
             self._eof_handled = True
@@ -382,6 +577,27 @@ class PlayerApp(App):
         if not self.tracks:
             return
         await self._load((self.index + step) % len(self.tracks))
+
+    def _set_lyrics_mode(self, enabled: bool) -> None:
+        self._lyrics_mode = enabled
+        try:
+            self.query_one(LyricsView).display = enabled
+            self.query_one("#cover-row").display = not enabled
+            self.query_one("#album").display = not enabled
+        except Exception:
+            pass
+        self._apply_layout()
+
+    def action_toggle_lyrics(self) -> None:
+        if not self.tracks or not lyrics.enabled():
+            return
+        self._set_lyrics_mode(not self._lyrics_mode)
+
+    def action_refresh_lyrics(self) -> None:
+        if not self.tracks or not lyrics.enabled():
+            return
+        self._set_lyrics_mode(True)
+        self._begin_lyrics_lookup(self.tracks[self.index], refresh=True)
 
     async def seek_to_fraction(self, fraction: float) -> None:
         if not self.tracks:
@@ -444,4 +660,6 @@ class PlayerApp(App):
             pass
 
     async def on_unmount(self) -> None:
+        if self._lyrics_task is not None and not self._lyrics_task.done():
+            self._lyrics_task.cancel()
         await self._stop_player()
