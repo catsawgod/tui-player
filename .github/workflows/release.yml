@@ -38,8 +38,8 @@ jobs:
             dist/tui-player_*.deb \
             dist/tui-player-*.rpm \
             dist/SHA256SUMS \
-            dist/aur/PKGBUILD \
-            dist/aur/.SRCINFO \
+            "dist/aur/PKGBUILD#PKGBUILD" \
+            "dist/aur/.SRCINFO#SRCINFO" \
             --repo "$GITHUB_REPOSITORY" \
             --title "TUI Music $GITHUB_REF_NAME" \
             --generate-notes
