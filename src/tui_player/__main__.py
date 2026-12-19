@@ -45,11 +45,15 @@ def collect_tracks(arguments: list[str]) -> list[Track]:
             files.append(path)
 
     if files:
-        # Один файл — играем соседей из его папки (next/prev по папке).
+        # Один файл — играем соседей из его папки (next/prev по папке),
+        # но выбранный в проводнике файл всегда идёт первым.
         if len(files) == 1 and not folders and is_audio(files[0]):
+            chosen = files[0].resolve()
             siblings = scan(files[0].parent)
-            if siblings:
-                return siblings
+            first = [track for track in siblings if track.path.resolve() == chosen]
+            rest = [track for track in siblings if track.path.resolve() != chosen]
+            if first:
+                return first + rest
         return [load_track(path) for path in files if is_audio(path)]
     if folders:
         return scan(folders[0])

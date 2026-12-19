@@ -9,7 +9,7 @@ from .themes import mix_color
 
 # Крупный гармоничный узор: цветок, звёздочка, точка — и так по кругу.
 FRAME_PATTERN = "✿·✦·❀·★·❁·✧·✺·❋·"
-FRAME_DIM = "#444444"
+FRAME_DIM = "#000000"
 FRAME_BRIGHT = "#ffffff"
 
 

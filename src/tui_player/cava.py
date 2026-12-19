@@ -22,9 +22,8 @@ CAVA_BARS = 64
 CAVA_FRAMERATE = 30
 CAVA_BAR_WIDTH = 2
 CAVA_GAP = 1
-# Нижняя полоска в тишине: видимая тёмно-серая «_» двойной ширины.
-BAR_BASE = "▁"
-BAR_BASE_COLOR = "#555555"
+# Даже тихий столбик остаётся низкой полоской, а не исчезает с экрана.
+MIN_BAR_CELLS = 0.5
 
 PARTIALS = "▁▂▃▄▅▆▇█"
 
@@ -86,49 +85,53 @@ def resample(values: list[float], count: int) -> list[float]:
 
 
 def render_bars(values: list[float], width: int, height: int) -> Text:
-    """Рисует вертикальные бары с градиентом снизу вверх."""
+    """Рисует вертикальные бары; градиент считается внутри каждого столбика."""
     if width <= 0 or height <= 0:
         return Text("")
 
     pitch, slots = bar_layout(width)
     levels = resample(values, slots)
-    bar_style = f"bold {BAR_BASE_COLOR}"
+    live = bool(values)
 
     text = Text()
     for row in range(height):
         bottom_row = height - 1 - row
-        color = gradient_color(bottom_row / max(1, height - 1))
-        style = f"bold {color}"
         row_text = Text()
-
         used = 0
+
         for index, raw in enumerate(levels):
             level = max(0.0, min(1.0, float(raw)))
-            cells = level * height
+            if live:
+                cells = min(float(height), max(level * height, MIN_BAR_CELLS))
+            else:
+                cells = 0.0
             full = int(cells)
             fraction = cells - full
 
-            if bottom_row < full:
+            if cells > 0 and bottom_row < full:
                 char = "█"
-            elif bottom_row == full and fraction >= 0.05:
+                color_t = (bottom_row + 0.5) / cells
+            elif cells > 0 and bottom_row == full and fraction >= 0.05:
                 char = PARTIALS[min(7, max(0, int(fraction * 8) - 1))]
+                color_t = (bottom_row + 0.5) / cells
             else:
                 char = " "
+                color_t = 0.0
 
-            # В самом низу вместо пустоты всегда видна толстая полоска.
-            cell_style = style
-            if bottom_row == 0 and char in (" ", "▁"):
-                char = BAR_BASE
-                cell_style = bar_style
-
-            row_text.append(char * CAVA_BAR_WIDTH, style=cell_style)
+            if char == " ":
+                row_text.append(" " * CAVA_BAR_WIDTH)
+            else:
+                color = gradient_color(color_t)
+                row_text.append(
+                    char * CAVA_BAR_WIDTH, style=f"bold {color}"
+                )
             used += CAVA_BAR_WIDTH
             if index != slots - 1:
-                row_text.append(" " * CAVA_GAP, style=cell_style)
+                row_text.append(" " * CAVA_GAP)
                 used += CAVA_GAP
 
         if used < width:
-            row_text.append(" " * (width - used), style=style)
+            row_text.append(" " * (width - used))
         row_text.truncate(width, overflow="crop")
 
         if row:

@@ -957,7 +957,7 @@ async def test_frame_toggle_with_key_2_and_border_geometry(tmp_path: Path):
         dark = top.render()
         app._on_cava_frame([1.0] * 64)
         bright = top.render()
-        assert any("#444444" in str(span.style) for span in dark.spans)
+        assert any("#000000" in str(span.style) for span in dark.spans)
         assert any("#ffffff" in str(span.style) for span in bright.spans)
 
         await pilot.press("2")

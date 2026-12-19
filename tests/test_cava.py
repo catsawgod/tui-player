@@ -27,6 +27,26 @@ def test_resample_groups_by_max_and_pads():
     assert cava.resample([0.1, 0.9], 4) == [0.1, 0.1, 0.9, 0.9]
 
 
+def _style_at_line(rendered: Text, lines: list[str], line_index: int) -> str:
+    start = sum(len(line) + 1 for line in lines[:line_index])
+    line = lines[line_index]
+    offset = next((i for i, char in enumerate(line) if char != " "), 0)
+    position = start + offset
+    for span in rendered.spans:
+        if span.start <= position < span.end:
+            return str(span.style)
+    return ""
+
+
+def _style_color(style: str) -> str:
+    return next((part for part in style.split() if part.startswith("#")), "")
+
+
+def _brightness(color: str) -> int:
+    color = color.lstrip("#")
+    return int(color[0:2], 16) + int(color[2:4], 16) + int(color[4:6], 16)
+
+
 def test_render_bars_shape_and_gradient():
     rendered = cava.render_bars([1.0] * cava.CAVA_BARS, 23, 7)
     assert isinstance(rendered, Text)
@@ -35,31 +55,30 @@ def test_render_bars_shape_and_gradient():
     assert all(len(line) == 23 for line in lines)
     assert set("".join(lines)) == {"█", " "}
 
-    styles = [str(span.style) for span in rendered.spans]
-    assert any(LIME in style for style in styles)
-    assert any(cava.BAR_LOW in style for style in styles)
-    # Нижний ряд — чистый чёрный, верхний — чистый лайм.
-    assert cava.BAR_LOW in styles[-1]
-    assert LIME in styles[0]
-    for style in styles:
-        assert "3a3a3a" not in style
+    # Градиент живёт внутри каждого столбика: низ тёмный, верх — лайм.
+    top_style = _style_at_line(rendered, lines, 0)
+    bottom_style = _style_at_line(rendered, lines, -1)
+    assert LIME in top_style
+    top_color = _style_color(top_style)
+    bottom_color = _style_color(bottom_style)
+    assert top_color and bottom_color
+    assert _brightness(bottom_color) < _brightness(top_color)
+    assert LIME not in bottom_style
 
 
 def test_render_bars_empty_and_partial():
     empty = cava.render_bars([], 10, 4)
-    lines = empty.plain.splitlines()
-    assert len(lines) == 4
-    assert all(line.strip() == "" for line in lines[:-1])
-    # В тишине нижний ряд — видимые толстые полоски, а не пустота.
-    bottom = lines[-1]
+    assert empty.plain.replace("\n", "").strip() == ""
+
+    # Тихий, но живой поток: низкие столбики-блоки, а не ascii «_».
+    low = cava.render_bars([0.0] * cava.CAVA_BARS, 20, 5)
+    low_lines = low.plain.splitlines()
+    assert all(line.strip() == "" for line in low_lines[:-1])
+    bottom = low_lines[-1]
     assert bottom.strip()
-    assert set(bottom) <= {cava.BAR_BASE, " "}
-    assert cava.BAR_BASE * cava.CAVA_BAR_WIDTH in bottom
-    base_styles = " ".join(
-        str(span.style) for span in empty.spans if cava.BAR_BASE_COLOR in str(span.style)
-    )
-    assert cava.BAR_BASE_COLOR in base_styles
-    assert cava.BAR_BASE_COLOR != "#000000"
+    assert "_" not in bottom
+    assert any(char in cava.PARTIALS for char in bottom)
+    assert any(LIME in str(span.style) for span in low.spans)
 
     partial = cava.render_bars([0.3] * cava.CAVA_BARS, 20, 5)
     chars = partial.plain.replace("\n", "").replace(" ", "")
