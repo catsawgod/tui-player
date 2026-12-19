@@ -1,297 +1,166 @@
-# TUI Music
+# 🎧 TUI Music
 
-Минималистичный аудиоплеер для терминала: квадратная обложка, строка
-«ТРЕК - ИСПОЛНИТЕЛЬ», альбом, полоса проигрывания и кнопки. Больше ничего.
+**English** · [Русский](#русский)
 
-```
-┌──────────────────────────────────────────────┐
-│                                              │
-│                ▄▀▄▀▄▀▄▀▄▀▄                   │
-│              обложка (квадрат)               │
-│                ▀▄▀▄▀▄▀▄▀▄▀▄                   │
-│                                              │
-│            POISON - KLAUS VEEN               │  ← трек белый, исполнитель серый
-│            LEKKER SETJE BEATS                │  ← альбом, приглушённый капс
-│                                              │
-│        01:12 ━━━━━━━●──────── 03:12          │
-│                ⏮  ⏸  ⏭                      │
-└──────────────────────────────────────────────┘
-```
+<h1 align="center">
+  <a href="https://github.com/catsawgod/tui-player/releases/latest">
+    ⬇️ Download TUI Music for Linux ⬇️
+  </a>
+</h1>
 
-## Возможности
+<p align="center">
+  <b>Free & open source music player that lives right in your terminal.</b><br>
+  Standalone archive · <code>.deb</code> · <code>.rpm</code> · AUR · GPL-3.0
+</p>
 
-- воспроизведение через `mpv`, без браузера и без веб-интерфейса;
-- обложки из встроенных тегов (ID3, FLAC, MP4/M4A, Vorbis/Opus) через
-  `mutagen`; собственный ANSI-рендер полублоками на Pillow, а в терминалах с
-  TGP/Sixel — пиксельная отрисовка через `textual-image`;
-- синхронизированная лирика из `.lrc`, кэша или LRCLIB;
-- визуализатор `cava` в широкой раскладке и необязательная рамка-визуализатор;
-- темы, настройка клавиш в `keys.toml`, футер с подсказками;
-- запуск из меню приложений через обычный системный терминал (`Terminal=true`);
-- готовые сборки для Linux x86_64: standalone tar.gz, `.deb`, `.rpm`, SRPM и
-  PKGBUILD для AUR.
+A tiny, beautiful music player for your terminal: album art, big track title,
+progress bar, synced lyrics and an optional visualizer — nothing extra.
+No browser, no account, no ads.
 
-## Установка
+<p align="center">
+  <img src="docs/screenshots/wide-lyrics.png" alt="TUI Music wide layout with album art and synced lyrics" width="820">
+</p>
 
-Все готовые сборки содержат встроенный Python 3.12 и библиотеки, поэтому
-устанавливать Python, `uv`, `ffmpeg`, `viu`, `chafa` или `kitty` не нужно.
-Системными остаются только `mpv`, `cava` и `xdg-utils` — их подтягивают
-пакетные менеджеры, а `install.sh` умеет доустановить сам.
+## ✨ Why you'll like it
+
+- 🎵 **Just plays your music.** Point it at a folder or a file and enjoy.
+  Playback, pause, seeking and next/previous all work with the mouse or keyboard.
+- 🖼️ **Album art for free.** Cover images stored inside MP3, FLAC, M4A, OGG and
+  Opus files are found and shown automatically.
+- 🎤 **Synced lyrics on their own.** The player searches for timed lyrics
+  automatically, highlights the current line and smoothly fades the rest.
+  Already have a `.lrc` file next to your track? It uses that first.
+- 🪟 **Wide and compact layouts.**
+  - **Wide:** cover and metadata on the left, lyrics or visualizer on the right.
+  - **Compact:** cover (or lyrics) centered, perfect for small windows.
+  - Just resize the terminal — the player switches automatically. Press `1`
+    in compact mode to flip between the cover screen and the lyrics screen.
+- 📊 **Music visualizer.** In the wide layout, press `1` to switch the right
+  side between synced lyrics and the `cava` visualizer. If no lyrics are found,
+  the visualizer appears there by itself.
+- ✨ **Optional glowing frame.** Press `2` to turn on a decorative frame around
+  the window that pulses with the music. **It is off by default and can be
+  turned off at any time** — press `2` again to hide it.
+  *(The screenshots on this page show the frame enabled.)*
+- 🎨 **Your colors.** Change the accent and background colors right in the
+  settings menu. The interface automatically adapts to light and dark
+  backgrounds, and you can toggle a hint footer.
+- ⌨️ **Make it yours.** Every hotkey can be remapped in a simple config file,
+  and there's a handy settings menu (`s` or the `⚙` button).
+
+## 🚀 Install
+
+Open the **[latest release](https://github.com/catsawgod/tui-player/releases/latest)**
+and pick the package for your system. Everything needed to run the player is
+already bundled — **you don't need Python, ffmpeg or any extra tools.**
 
 ### Debian / Ubuntu / Mint
 
-Скачайте `.deb` из раздела Releases и установите:
+Download the `.deb` file, then run:
 
 ```bash
-sudo apt install ./tui-player_0.1.0-1_amd64.deb
+sudo apt install ./tui-player_*_amd64.deb
 ```
 
-### Fedora и RPM-совместимые системы
+### Fedora / RPM-based systems
+
+Download the `.rpm` file, then run:
 
 ```bash
-sudo dnf install ./tui-player-0.1.0-1.x86_64.rpm
+sudo dnf install ./tui-player-*.x86_64.rpm
 ```
-
-Для Fedora в релизе также лежит `tui-player-0.1.0-1.src.rpm` — его можно
-загрузить в Fedora COPR или собрать локально через `rpmbuild --rebuild`.
 
 ### Arch Linux (AUR)
 
-Пакет `tui-player-bin`:
-
 ```bash
 yay -S tui-player-bin
-# или
+# or
 paru -S tui-player-bin
 ```
 
-Готовые `PKGBUILD` и `.SRCINFO` также прикладываются к релизу. Чтобы собрать
-пакет из них вручную:
+### Any Linux — standalone archive
+
+Download the `tar.gz`, unpack it and run the installer:
 
 ```bash
-makepkg -si
-```
-
-### Универсальный standalone-архив
-
-```bash
-tar -xzf tui-player-0.1.0-linux-x86_64.tar.gz
-cd tui-player-0.1.0-linux-x86_64
+tar -xzf tui-player-*-linux-x86_64.tar.gz
+cd tui-player-*-linux-x86_64
 ./install.sh
 ```
 
-Запускайте `install.sh` от обычного пользователя, не через `sudo`: скрипт
-ставит плеер в `~/.local/share/tui-player`, создаёт команды
-`~/.local/bin/player` и `~/.local/bin/tui-player`, а также ярлык
-`~/.local/share/applications/tui-player.desktop`. Если не хватает `mpv`,
-`cava` или `xdg-utils`, он предложит установить их через `apt-get`, `dnf`,
-`pacman` или `zypper` (при необходимости вызвав `sudo`).
+Run `./install.sh` as your normal user (not with `sudo`). It installs the
+player for your user, creates the `player` and `tui-player` commands, adds a
+desktop entry, and offers to install any missing system pieces for you.
+Use `./install.sh --no-deps` to skip system packages or
+`./install.sh --set-default` to make TUI Music your default audio player.
 
-Полезные флаги:
-
-```bash
-./install.sh --no-deps       # не трогать системные зависимости
-./install.sh --set-default   # назначить TUI Music обработчиком аудио-MIME
-```
-
-Добавьте `~/.local/bin` в `PATH`, если его там ещё нет. После установки:
+### Start listening
 
 ```bash
-player --version
-player --help
+player ~/Music             # play a whole folder
+player ~/Music/song.flac   # play one song and its folder as a playlist
+player                     # opens your usual music folder
 ```
 
-### Из исходников (для разработки)
+After installation, the **TUI Music** icon also appears in your applications
+menu: opening a song from your file manager launches the player in a normal
+terminal window. No specific terminal emulator is required.
 
-Нужны Python 3.12+ и [uv](https://docs.astral.sh/uv/):
+## 🎮 Controls
 
-```bash
-uv sync --locked --group dev
-uv run player ~/Музыка
-```
-
-## Требования
-
-- Linux x86_64;
-- для готовых сборок — glibc 2.35+ (сборка на базе Ubuntu 22.04:
-  подходит для Ubuntu 22.04+, Debian 12+, Fedora и Arch Linux);
-- обязательные системные программы: `mpv`, `cava`, `xdg-utils`;
-- любой современный терминал с truecolor; в терминалах с TGP/Sixel
-  (`kitty`, WezTerm, foot, Ghostty и др.) обложка рисуется настоящими
-  пикселями, в остальных — ANSI-полублоками;
-- для поиска лирики в LRCLIB нужен интернет; без него работают локальные
-  `.lrc`, кэш и отключение поиска через `TUI_PLAYER_NO_LYRICS=1`.
-
-Необязательные fallback-программы (в поставку не входят и не требуются):
-`ffmpeg` — только если `mutagen` не смог разобрать экзотический контейнер с
-обложкой; `viu` или `chafa` — только если недоступен встроенный рендер на
-Pillow.
-
-## Запуск
-
-```bash
-player ~/Музыка                  # папка (рекурсивно)
-player ~/Загрузки/трек.mp3       # один файл: он первым, next/prev — по папке
-player a.mp3 b.mp3               # несколько файлов
-player                           # папка по умолчанию
-player --version                 # версия
-player --help                    # справка
-```
-
-Без аргументов берётся первая существующая папка из `~/Музыка`, `~/Music`,
-`~/Загрузки`, `~/Downloads`. Если открыть один файл (в том числе из
-проводника), первым всегда играет именно он, а `next`/`previous` ходят по
-остальным аудиофайлам его папки. Можно передавать пути или `file://`-URI.
-
-## Управление
-
-| Действие | Как |
+| What you want | How to do it |
 |---|---|
-| пауза / продолжить | `space` или клик по `⏸` / `▶` |
-| перемотка ∓5 с | `←` / `→` |
-| перемотка ∓30 с | `shift+←` / `shift+→` |
-| перемотка в место | **клик по полосе прогресса** |
-| следующий трек | `n` или клик по `⏭` (последний трек не зацикливается) |
-| в начало / предыдущий трек | `p` или клик по `⏮`: первый раз — в начало текущего, в начале трека — предыдущий |
-| экран синхронизированной лирики | `1` (вкл/выкл; в широком окне переключает лирику/cava) |
-| рамка-визуализатор вокруг окна | `2` (по умолчанию выключена) |
-| переискать лирику заново | `L` |
-| меню настроек | `s` или клик по `⚙` в правом верхнем углу |
-| выход | `q` |
+| Pause / resume | `Space` or click `⏸` / `▶` |
+| Skip back / forward 5 s | `←` / `→` |
+| Skip back / forward 30 s | `Shift+←` / `Shift+→` |
+| Jump anywhere in the song | **Click the progress bar** |
+| Next track | `n` or click `⏭` |
+| Previous track / restart | `p` or click `⏮` |
+| Lyrics / visualizer | `1` |
+| Toggle the decorative frame | `2` |
+| Search for lyrics again | `L` |
+| Settings | `s` or click `⚙` |
+| Quit | `q` |
 
-Все горячие клавиши можно переназначить в `~/.config/tui-player/keys.toml`
-(раздел `[keys]`, `действие = "клавиша"`); после правки нажмите **Apply** в
-меню настроек.
+At the end of a track the player stops instead of jumping to the next song;
+press `▶` to replay it from the beginning.
 
-В конце трека воспроизведение останавливается, следующий трек автоматически
-не включается. Кнопка `▶` после конца перезапускает текущий трек с начала.
-Кнопка паузы показывает действие: `⏸` пока играет, `▶` на паузе и в конце.
+## 📸 Gallery
 
-## Синхронизированная лирика
+<p align="center">
+  <img src="docs/screenshots/wide-visualizer.png" alt="Wide layout with the music visualizer" width="820">
+</p>
 
-Лирика ищется автоматически и кэшируется, ничего настраивать не нужно:
+<p align="center"><i>Wide layout with the music visualizer instead of lyrics (frame is optional).</i></p>
 
-1. если рядом с треком лежит `<имя>.lrc` — берётся он;
-2. затем локальный кэш `~/.cache/tui-player/lyrics/`;
-3. затем [LRCLIB](https://lrclib.net) по тегам трека (название, исполнитель,
-   альбом, длительность).
+| Compact cover screen | Compact lyrics screen |
+|---|---|
+| <img src="docs/screenshots/compact-cover.png" alt="Compact layout with album art" width="360"> | <img src="docs/screenshots/compact-lyrics.png" alt="Compact layout with synced lyrics" width="360"> |
 
-Показывается только синхронизированный текст (LRC). По `1` открывается экран
-лирики: сверху одна предыдущая строка, на второй строке — текущая (акцентная),
-ниже — следующие строки с затуханием к фону. Длинные строки переносятся.
-Строка трека, прогресс и кнопки остаются на месте. Если текста нет,
-показывается `No synced lyrics`; `L` сбрасывает кэш и ищет заново.
-В широкой раскладке лирика занимает правую колонку, а при её отсутствии
-вместо неё работает визуализатор `cava`.
+## 🧩 Good to know
 
-Поиск идёт в фоне и не задерживает воспроизведение; при быстром листании
-устаревшие ответы отбрасываются. Полностью отключить лирику (включая сеть)
-можно переменной окружения `TUI_PLAYER_NO_LYRICS=1`.
+- 🐧 **Linux x86_64** is supported. Ready-made builds work on Ubuntu 22.04+,
+  Debian 12+, Fedora, Arch Linux and other modern distributions.
+- 📦 **Only three small system programs are needed:** `mpv` (playback),
+  `cava` (visualizer) and `xdg-utils` (desktop integration). Package managers
+  install them automatically; `install.sh` can install them too.
+- 🌐 **Lyrics search needs internet** to reach [LRCLIB](https://lrclib.net).
+  Offline, local `.lrc` files and already cached lyrics still work. You can
+  disable lyrics and network access completely with `TUI_PLAYER_NO_LYRICS=1`.
+- ⚙️ **Your settings** live in `~/.config/tui-player/`. The settings menu is the
+  easiest way to change colors, the footer and hotkeys.
+- 🖥️ **Any modern true-color terminal** works. In terminals with advanced image
+  support the cover looks extra sharp; in others it's drawn with colored
+  half-blocks.
 
-## Раскладка
+<details>
+<summary>🎨 <b>Settings files, hotkey remapping and full control details</b></summary>
 
-### Обычная (узкое или почти квадратное окно)
+Settings are stored in `~/.config/tui-player/` (respecting `XDG_CONFIG_HOME`).
 
-Всё вертикально и по центру:
-
-1. квадратная обложка сверху;
-2. крупная строка `ТРЕК - ИСПОЛНИТЕЛЬ` (жирный капс, без ASCII-арта);
-3. название альбома (жирный капс, приглушённый);
-4. полоса прогресса;
-5. кликабельные кнопки `⏮ ⏸/▶ ⏭`.
-
-Высота обложки подстраивается под окно: она забирает максимум места, но
-оставляет строки под текст, прогресс и кнопки. Поэтому всё помещается и в
-маленьком окне (проверено на 80×24).
-
-### Широкая (от 100 колонок, высота от 20 и ширина ≥ высота × 1.5)
-
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│ ⏮ ⏸ ⏭  00:12  ━━━━━━━━━━━●──────────────────────────────  03:45       │
-│                                                                      │
-│   ▄▀▄▀▄▀▄▀▄▀                 PREVIOUS LINE                          │
-│   обложка                    CURRENT LINE  ← акцент                    │
-│   ▀▄▀▄▀▄▀▄▀▄▀                         NEXT LINE                      │
-│   Song: Poison                                                       │
-│   Artist: Klaus Veen                                                 │
-│   Album: Lekker Setje Beats                                          │
-└──────────────────────────────────────────────────────────────────────┘
-```
-
-- Сверху — кнопки, прошедшее время, растянутая на всю ширину полоса
-  прогресса (акцентный бегунок, контрастная пройденная часть, приглушённая
-  оставшаяся), общее время и серая шестерёнка `⚙`. Время белое на тёмном
-  фоне (и тёмное на светлом). Кнопка паузы — значок: `⏸` пока играет, `▶`
-  на паузе и в конце трека.
-- Слева — широкая обложка, под ней `Song:`, `Artist:`, `Album:`; подписи
-  контрастные (белые на тёмном фоне), значения серые. Длинные значения
-  переносятся на несколько строк, и продолжения начинаются под названием
-  поля (под словом `Album:`).
-- Справа — синхронизированная лирика (прижата вправо, одна предыдущая
-  строка, текущая на второй строке акцентом, нижние строки затухают в
-  фон), а если её нет — визуализатор `cava` с толстыми сдвоенными
-  колонками, плотно стоящими по ширине панели и отступом от обложки.
-  Градиент считается внутри каждого столбика: от цвета фона снизу к
-  пользовательскому акценту с середины и выше. Тихие столбики не исчезают —
-  при живом потоке `cava` они показываются низкими полосками-блоками, без
-  ascii `_`.
-- `1` переключает правую панель между лирикой и `cava` (если лирики нет,
-  остаётся `cava`); `L` переискивает лирику и возвращает её на экран.
-- При сужении окна приложение само возвращается к обычной раскладке.
-
-## Рамка-визуализатор
-
-Клавиша `2` включает и выключает рамку толщиной в одну клетку вокруг всего
-окна (по умолчанию она выключена). Узор из крупных цветочков, звёздочек и
-точек идёт по периметру; его оттенки — градиент от цвета фона в тишине
-до пользовательского акцента на пике — меняются в ответ на звук. В тишине и
-без `cava` рамка полностью цвета фона. При включённой рамке `cava` работает в
-любой раскладке, даже в узком окне и при показанной лирике, и питает рамку
-вместе с правой панелью. Внутренняя область окна при этом уменьшается на две
-клетки по ширине и высоте, и раскладка пересчитывается автоматически.
-
-## Обложки
-
-- Обложка извлекается из встроенных тегов трека через `mutagen`: ID3 `APIC`
-  (с приоритетом лицевой обложки), FLAC pictures, MP4/M4A `covr`, Vorbis/Opus
-  `METADATA_BLOCK_PICTURE`. Результат кэшируется в PNG в
-  `~/.cache/tui-player/`.
-- Если `mutagen` не нашёл картинку, а в системе установлен `ffmpeg`, он
-  используется как необязательный fallback.
-- В терминалах с TGP/Sixel (`kitty`, WezTerm, foot, Ghostty и др.)
-  `textual-image` рисует обложку настоящими пикселями. В остальных случаях
-  используется ANSI-рендер полублоками `▀` на Pillow с truecolor; `viu` и
-  `chafa` подхватываются только как необязательные запасные варианты.
-- Внешние `ffmpeg`, `viu`, `chafa`, `kitty` не обязательны.
-
-## Настройки, тема, футер и горячие клавиши
-
-Шестерёнка `⚙` в правом верхнем углу (или клавиша `s`) открывает меню
-настроек. В нём два поля цветов — **Accent color** и **Background** (по
-умолчанию `#b4dd1e` и `#000000`) с нестираемым префиксом `#` в начале,
-переключатель футера, кнопка **Open keys.toml** и кнопка **Apply** внизу.
-
-- **Apply** проверяет цвета (`#rrggbb`), применяет тему без перезапуска,
-  сохраняет настройки, перечитывает `config.toml` (футер) и `keys.toml`
-  (биндинги). Некорректный цвет не применяется — в окне остаётся сообщение
-  об ошибке.
-- На светлом фоне текст, время, метаданные и лирика автоматически
-  становятся тёмными и контрастными. Акцентный цвет при этом не
-  перекрашивается: надписи, бегунок, кнопки, `cava` и рамка везде
-  используют один и тот же выбранный акцент.
-- **Футер** по умолчанию выключен. Переключатель сразу показывает/скрывает
-  нижнюю строку с подсказками по актуальным клавишам (включая изменённые) и
-  сохраняет состояние в конфиг.
-- **Open keys.toml** создаёт файл с биндингами по умолчанию (если его нет) и
-  открывает его системным приложением через `xdg-open`. После правки
-  нажмите **Apply** в меню настроек.
-
-Файлы конфигурации лежат в `~/.config/tui-player/` (с учётом
-`XDG_CONFIG_HOME`):
+`config.toml`:
 
 ```toml
-# config.toml
 [theme]
 accent = "#b4dd1e"
 background = "#000000"
@@ -300,8 +169,9 @@ background = "#000000"
 footer = false
 ```
 
+`keys.toml` — every action can be remapped:
+
 ```toml
-# keys.toml: действие = "клавиша"
 [keys]
 toggle_pause = "space"
 seek_back = "left"
@@ -317,111 +187,424 @@ open_settings = "s"
 quit = "q"
 ```
 
-Неизвестные действия, пустые и некорректные значения игнорируются с
-предупреждением; отсутствующие действия берут значения по умолчанию. Битый
-`keys.toml` не перезаписывается.
+Press **Apply** in the settings menu after editing. The **Open keys.toml**
+button creates the file if needed and opens it in your default editor.
+Invalid or unknown values are ignored safely.
 
-## Интеграция с рабочим столом
+Lyrics are looked up in this order: `<track-name>.lrc` next to the audio file,
+then the local cache in `~/.cache/tui-player/lyrics/`, then LRCLIB using the
+track's tags. Only timed (LRC) lyrics are displayed. `L` clears the cache for
+the current track and searches again.
 
-Пакеты `.deb`/`.rpm` и `install.sh` устанавливают ярлык `TUI Music`
-(`tui-player.desktop`) с `Terminal=true` и `Exec=player %F`. При открытии
-аудиофайла из файлового менеджера система сама откроет терминал и передаст
-файл плееру; привязки к `kitty` или другому конкретному терминалу нет.
+The optional frame (key `2`) uses the `cava` visualizer and takes one cell
+around the window, so the internal layout gets slightly smaller when it is on.
+With the frame off, `cava` only runs in the wide layout when the visualizer
+panel is visible.
 
-Чтобы назначить TUI Music обработчиком аудиофайлов вручную:
+</details>
+
+## 🔧 For the curious (under the hood)
+
+<details>
+<summary>🧱 <b>Architecture, formats and dependencies</b></summary>
+
+- **Interface:** Python 3.12, [Textual](https://github.com/Textualize/textual),
+  Rich, `textual-image`.
+- **Playback:** system `mpv` controlled via its JSON IPC socket.
+- **Visualizer:** system `cava` streamed as raw ASCII levels and rendered with
+  a background-to-accent gradient; thick packed bars in the wide panel.
+- **Album art extraction:** `mutagen` reads ID3 `APIC` frames (front cover
+  preferred), FLAC pictures, MP4/M4A `covr` and Vorbis/Opus
+  `METADATA_BLOCK_PICTURE`. Images are validated/converted to cached PNGs with
+  Pillow in `~/.cache/tui-player/`.
+- **Album art rendering:** `textual-image` draws real pixels in terminals with
+  TGP or Sixel support (`kitty`, WezTerm, foot, Ghostty, …). Otherwise a built-in
+  Pillow ANSI half-block (`▀`) true-color renderer is used. `ffmpeg` is an
+  optional fallback for exotic embedded covers; `viu`/`chafa` are optional
+  fallbacks if the built-in renderer is unavailable. None of them are required
+  and none are bundled.
+- **Lyrics:** LRCLIB API over `urllib`, with local `.lrc` and on-disk cache.
+  Background lookup with debounce; stale responses are discarded.
+- **Desktop integration:** packages install `tui-player.desktop` with
+  `Exec=player %F`, `Terminal=true`, `Icon=audio-x-generic` and common audio
+  MIME types. `xdg-open` is used for opening `keys.toml`.
+- **Config:** `config.toml` and `keys.toml` under XDG config; atomic saves;
+  invalid values fall back to defaults and are reported safely.
+
+</details>
+
+<details>
+<summary>📦 <b>Release build, packaging and CI</b></summary>
+
+The release payload is a PyInstaller `onedir` build of a **bundled Python
+3.12** runtime, produced on Ubuntu 22.04 (glibc 2.35 baseline). The same
+payload is reused for every Linux x86_64 package:
+
+- `tui-player-<version>-linux-x86_64.tar.gz` — standalone archive with
+  `install.sh`;
+- `tui-player_<version>-1_amd64.deb` — built with `nfpm`;
+- `tui-player-<version>-1.x86_64.rpm` — built with `nfpm`;
+- `tui-player-<version>-1.src.rpm` — for Fedora COPR or `rpmbuild --rebuild`;
+- `SHA256SUMS` — checksums for all artifacts;
+- `aur/PKGBUILD` and `aur/.SRCINFO` — generated `tui-player-bin` package for
+  the AUR.
+
+Runtime package dependencies are exactly `mpv`, `cava` and `xdg-utils`.
+Licenses for Python, PyInstaller and bundled Python packages are collected
+into `licenses/` by `scripts/collect_licenses.py`.
+
+Local build (requires `uv`, `nfpm` 2.49.2 and preferably `rpmbuild`):
 
 ```bash
-for type in audio/mpeg audio/flac audio/ogg audio/x-wav audio/mp4 \
-            audio/opus audio/x-opus+ogg audio/x-m4a audio/vorbis \
-            audio/aac audio/x-ms-wma audio/aiff; do
-    xdg-mime default tui-player.desktop "$type"
-done
+GITHUB_REPOSITORY=catsawgod/tui-player ./scripts/build_artifacts.sh
 ```
 
-Для standalone-установки то же самое делает `./install.sh --set-default`.
-Проверить и при желании откатить:
-
-```bash
-xdg-mime query default audio/mpeg
-xdg-mime default mpv.desktop audio/mpeg    # вернуть другой плеер
-```
-
-## Сборка релиза
-
-Локальная сборка всех артефактов (нужны `uv`, `nfpm` 2.49.2 и желательно
-`rpmbuild` для SRPM):
-
-```bash
-GITHUB_REPOSITORY=owner/tui-player ./scripts/build_artifacts.sh
-```
-
-Результат в `dist/`:
-
-- `tui-player-0.1.0-linux-x86_64.tar.gz` — standalone-архив с `install.sh`;
-- `tui-player_0.1.0-1_amd64.deb` — Debian/Ubuntu-пакет;
-- `tui-player-0.1.0-1.x86_64.rpm` — RPM-пакет;
-- `tui-player-0.1.0-1.src.rpm` — SRPM для COPR/сборки из исходников;
-- `SHA256SUMS` — контрольные суммы всех артефактов;
-- `aur/PKGBUILD` и `aur/.SRCINFO` — готовый пакет для AUR
-  (`tui-player-bin`), если задан `GITHUB_REPOSITORY`.
-
-`packaging/tui-player.desktop.in`, `packaging/nfpm.yaml.in`,
-`packaging/rpm/tui-player.spec.in` и `packaging/aur/PKGBUILD.in` содержат
-шаблоны, которые подставляют версию, репозиторий и контрольную сумму при
-сборке.
-
-### Контейнеры
-
-Сборка и проверка воспроизводятся в rootless Podman/Docker:
+Everything is reproducible in containers:
 
 ```bash
 podman build -t tui-player-build -f containers/Containerfile.build .
 podman run --rm -v "$PWD:/src:z" -w /src \
-    -e GITHUB_REPOSITORY=owner/tui-player \
-    tui-player-build ./scripts/build_artifacts.sh
-
-podman build -t tui-player-fedora -f containers/Containerfile.fedora .
-podman run --rm -v "$PWD:/src:z" -w /src tui-player-fedora \
-    bash -lc 'dnf install -y ./dist/tui-player-*.x86_64.rpm && player --version'
-
-podman build -t tui-player-arch -f containers/Containerfile.arch .
-podman run --rm -v "$PWD:/src:z" -w /src tui-player-arch \
-    bash -lc 'cd /tmp && cp /src/dist/aur/PKGBUILD . && makepkg --printsrcinfo'
+  -e GITHUB_REPOSITORY=catsawgod/tui-player \
+  tui-player-build ./scripts/build_artifacts.sh
 ```
 
-`Containerfile.build` основан на Ubuntu 22.04 (glibc 2.35) и содержит
-`uv`, `nfpm`, тестовые зависимости и утилиты валидации пакетов.
-`Containerfile.fedora` предназначен для проверки RPM/SRPM, а
-`Containerfile.arch` — для AUR/PKGBUILD.
+- `containers/Containerfile.build` — Ubuntu 22.04 build/test and packaging;
+- `containers/Containerfile.fedora` — RPM and SRPM validation;
+- `containers/Containerfile.arch` — AUR PKGBUILD validation.
 
-### CI и релиз
+GitHub Actions:
 
-- `.github/workflows/ci.yml` запускает `.github/workflows/build.yml`:
-  тесты на Python 3.12, 3.13 и 3.14, затем сборку и валидацию артефактов на
-  Ubuntu 22.04.
-- `.github/workflows/release.yml` запускается по тегу `v*`: проверяет, что
-  тег совпадает с версией в `pyproject.toml`, собирает те же артефакты и
-  публикует GitHub Release с tar.gz, `.deb`, `.rpm`, SRPM, `SHA256SUMS`,
-  `PKGBUILD` и `.SRCINFO`.
+- `.github/workflows/ci.yml` runs tests on Python 3.12, 3.13 and 3.14,
+  builds the artifacts and validates `.deb`, `.rpm`, SRPM, the frozen binary
+  and the standalone installer;
+- `.github/workflows/release.yml` runs on `v*` tags, checks that the tag
+  matches the version in `pyproject.toml`, and publishes the release assets.
 
-Перед релизом версия должна быть одинаковой в `pyproject.toml` и
-`src/tui_player/__init__.py`. После создания релиза `PKGBUILD` и `.SRCINFO`
-из `dist/aur/` копируются в AUR-репозиторий `tui-player-bin`, а SRPM можно
-загрузить в Fedora COPR.
-
-## Разработка
+Build from source:
 
 ```bash
 uv sync --locked --group dev
-uv run --locked --group dev pytest -q
+uv run --locked --group dev pytest -q   # 130 tests, FakePlayer used
+uv run --locked --group dev player ~/Music
 ```
 
-Тесты используют `FakePlayer`, поэтому звук и `mpv` для них не нужны.
+Release notes for maintainers: copy `dist/aur/PKGBUILD` and
+`dist/aur/.SRCINFO` to the AUR `tui-player-bin` repository, and optionally
+upload the SRPM to Fedora COPR.
 
-## Лицензия
+</details>
 
-Проект распространяется под лицензией **GPL-3.0-or-later**. Полный текст —
-в файле [`LICENSE`](LICENSE). Сведения о сторонних компонентах и их
-лицензиях — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); тексты
-лицензий встроенных библиотек и Python включаются в поставку в каталоге
-`licenses/`.
+## 📄 License
+
+TUI Music is free software licensed under **GPL-3.0-or-later**. See
+[`LICENSE`](LICENSE) for the full text and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for bundled third-party
+components.
+
+---
+
+<a id="русский"></a>
+
+# 🎧 TUI Music — по-русски
+
+<h1 align="center">
+  <a href="https://github.com/catsawgod/tui-player/releases/latest">
+    ⬇️ Скачать TUI Music для Linux ⬇️
+  </a>
+</h1>
+
+<p align="center">
+  <b>Бесплатный музыкальный плеер с открытым кодом, который живёт прямо в терминале.</b><br>
+  Готовый архив · <code>.deb</code> · <code>.rpm</code> · AUR · GPL-3.0
+</p>
+
+Маленький красивый плеер для терминала: обложка альбома, крупное название
+трека, полоса прогресса, синхронизированная лирика и необязательный
+визуализатор — и ничего лишнего. Без браузера, аккаунтов и рекламы.
+
+<p align="center">
+  <img src="docs/screenshots/wide-lyrics.png" alt="Широкая раскладка TUI Music с обложкой и синхронизированной лирикой" width="820">
+</p>
+
+## ✨ Чем он хорош
+
+- 🎵 **Просто играет твою музыку.** Укажи папку или файл — и слушай.
+  Воспроизведение, пауза, перемотка и переключение треков работают и мышкой,
+  и с клавиатуры.
+- 🖼️ **Обложки находятся сами.** Картинки, встроенные в MP3, FLAC, M4A, OGG и
+  Opus, подхватываются автоматически.
+- 🎤 **Лирика подтягивается сама.** Плеер сам ищет синхронизированный текст,
+  подсвечивает текущую строку и плавно приглушает остальные. Если рядом с
+  треком уже лежит `.lrc`, он возьмёт его в первую очередь.
+- 🪟 **Широкая и компактная раскладки.**
+  - **Широкая:** обложка и информация слева, лирика или визуализатор справа.
+  - **Компактная:** обложка (или лирика) по центру — идеально для маленького окна.
+  - Просто измени размер терминала — плеер перестроится сам. В компактном
+    режиме клавиша `1` переключает экран обложки и экран лирики.
+- 📊 **Визуализатор музыки.** В широкой раскладке клавиша `1` переключает
+  правую сторону между синхронизированной лирикой и визуализатором `cava`.
+  Если лирики нет, визуализатор появляется там сам.
+- ✨ **Необязательная светящаяся рамка.** Клавиша `2` включает декоративную
+  рамку вокруг окна, которая пульсирует в такт музыке. **По умолчанию она
+  выключена, и её всегда можно убрать** — нажми `2` ещё раз.
+  *(На скриншотах в этом README рамка включена.)*
+- 🎨 **Твои цвета.** Оттенок акцента и фон меняются прямо в меню настроек.
+  Интерфейс сам адаптируется к светлому и тёмному фону, а подсказки внизу
+  можно включить или выключить.
+- ⌨️ **Всё настраивается.** Любую горячую клавишу можно переназначить в
+  простом файле настроек, а меню настроек открывается клавишей `s` или
+  кнопкой `⚙`.
+
+## 🚀 Установка
+
+Открой **[последний релиз](https://github.com/catsawgod/tui-player/releases/latest)**
+и выбери пакет для своей системы. Всё необходимое для запуска уже встроено —
+**Python, ffmpeg и другие инструменты ставить не нужно.**
+
+### Debian / Ubuntu / Mint
+
+Скачай файл `.deb` и выполни:
+
+```bash
+sudo apt install ./tui-player_*_amd64.deb
+```
+
+### Fedora и RPM-совместимые системы
+
+Скачай файл `.rpm` и выполни:
+
+```bash
+sudo dnf install ./tui-player-*.x86_64.rpm
+```
+
+### Arch Linux (AUR)
+
+```bash
+yay -S tui-player-bin
+# или
+paru -S tui-player-bin
+```
+
+### Любой Linux — универсальный архив
+
+Скачай `tar.gz`, распакуй и запусти установщик:
+
+```bash
+tar -xzf tui-player-*-linux-x86_64.tar.gz
+cd tui-player-*-linux-x86_64
+./install.sh
+```
+
+Запускай `./install.sh` от обычного пользователя (не через `sudo`). Он
+установит плеер для твоего пользователя, создаст команды `player` и
+`tui-player`, добавит ярлык в меню приложений и при необходимости предложит
+доустановить недостающие системные компоненты. Флаг `--no-deps` пропускает
+установку системных пакетов, а `--set-default` делает TUI Music обработчиком
+аудиофайлов по умолчанию.
+
+### Как начать слушать
+
+```bash
+player ~/Музыка             # вся папка
+player ~/Музыка/трек.flac   # один трек, а его папка — как плейлист
+player                      # твоя обычная папка с музыкой
+```
+
+После установки в меню приложений появляется значок **TUI Music**: если
+открыть песню из файлового менеджера, плеер запустится в обычном окне
+терминала. Никакой конкретный эмулятор терминала не нужен.
+
+## 🎮 Управление
+
+| Что нужно | Как сделать |
+|---|---|
+| Пауза / продолжить | `Space` или клик по `⏸` / `▶` |
+| Назад / вперёд на 5 с | `←` / `→` |
+| Назад / вперёд на 30 с | `Shift+←` / `Shift+→` |
+| Перемотать в любое место | **Клик по полосе прогресса** |
+| Следующий трек | `n` или клик по `⏭` |
+| Предыдущий трек / в начало | `p` или клик по `⏮` |
+| Лирика / визуализатор | `1` |
+| Вкл/выкл декоративную рамку | `2` |
+| Искать лирику заново | `L` |
+| Настройки | `s` или клик по `⚙` |
+| Выход | `q` |
+
+В конце трека плеер останавливается, а не переключается на следующий сам;
+нажми `▶`, чтобы запустить текущий трек с начала.
+
+## 📸 Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/wide-visualizer.png" alt="Широкая раскладка с визуализатором музыки" width="820">
+</p>
+
+<p align="center"><i>Широкая раскладка с визуализатором вместо лирики (рамка необязательна).</i></p>
+
+| Компактный экран с обложкой | Компактный экран с лирикой |
+|---|---|
+| <img src="docs/screenshots/compact-cover.png" alt="Компактная раскладка с обложкой" width="360"> | <img src="docs/screenshots/compact-lyrics.png" alt="Компактная раскладка с лирикой" width="360"> |
+
+## 🧩 Полезно знать
+
+- 🐧 **Поддерживается Linux x86_64.** Готовые сборки работают в Ubuntu 22.04+,
+  Debian 12+, Fedora, Arch Linux и других современных дистрибутивах.
+- 📦 **Нужны всего три небольшие системные программы:** `mpv` (воспроизведение),
+  `cava` (визуализатор) и `xdg-utils` (интеграция с рабочим столом). Пакетные
+  менеджеры ставят их автоматически; `install.sh` тоже умеет их доустановить.
+- 🌐 **Для поиска лирики нужен интернет** — запросы идут в
+  [LRCLIB](https://lrclib.net). Без интернета работают локальные `.lrc` и уже
+  сохранённые в кэше тексты. Полностью отключить лирику и сеть можно
+  переменной `TUI_PLAYER_NO_LYRICS=1`.
+- ⚙️ **Настройки** лежат в `~/.config/tui-player/`. Проще всего менять цвета,
+  нижние подсказки и горячие клавиши через меню настроек.
+- 🖥️ **Подойдёт любой современный терминал с truecolor.** В терминалах с
+  поддержкой графики обложка выглядит особенно чётко, в остальных рисуется
+  цветными полублоками.
+
+<details>
+<summary>🎨 <b>Файлы настроек, переназначение клавиш и подробности управления</b></summary>
+
+Настройки хранятся в `~/.config/tui-player/` (с учётом `XDG_CONFIG_HOME`).
+
+`config.toml`:
+
+```toml
+[theme]
+accent = "#b4dd1e"
+background = "#000000"
+
+[ui]
+footer = false
+```
+
+`keys.toml` — любую клавишу можно переназначить:
+
+```toml
+[keys]
+toggle_pause = "space"
+seek_back = "left"
+seek_forward = "right"
+seek_back_long = "shift+left"
+seek_forward_long = "shift+right"
+next_track = "n"
+prev_track = "p"
+toggle_lyrics = "1"
+toggle_frame = "2"
+refresh_lyrics = "L"
+open_settings = "s"
+quit = "q"
+```
+
+После правки нажми **Apply** в меню настроек. Кнопка **Open keys.toml**
+создаст файл, если его ещё нет, и откроет его в редакторе по умолчанию.
+Неизвестные и некорректные значения безопасно игнорируются.
+
+Лирика ищется по порядку: `<имя-трека>.lrc` рядом с аудиофайлом, затем
+локальный кэш `~/.cache/tui-player/lyrics/`, затем LRCLIB по тегам трека.
+Показывается только синхронизированный текст (LRC). Клавиша `L` очищает кэш
+для текущего трека и ищет заново.
+
+Необязательная рамка (клавиша `2`) использует визуализатор `cava` и занимает
+одну клетку по периметру окна, поэтому внутренняя область немного
+уменьшается. Когда рамка выключена, `cava` работает только в широкой
+раскладке и только если видна панель визуализатора.
+
+</details>
+
+## 🔧 Для знатоков
+
+<details>
+<summary>🧱 <b>Архитектура, форматы и зависимости</b></summary>
+
+- **Интерфейс:** Python 3.12, [Textual](https://github.com/Textualize/textual),
+  Rich, `textual-image`.
+- **Воспроизведение:** системный `mpv`, управление через JSON IPC-сокет.
+- **Визуализатор:** системный `cava`, сырые ASCII-уровни, градиент от фона к
+  акценту; в широкой панели — толстые плотно упакованные столбики.
+- **Извлечение обложек:** `mutagen` читает кадры ID3 `APIC` (с приоритетом
+  лицевой обложки), FLAC pictures, MP4/M4A `covr` и Vorbis/Opus
+  `METADATA_BLOCK_PICTURE`. Картинки проверяются и сохраняются в PNG-кэш
+  через Pillow в `~/.cache/tui-player/`.
+- **Отрисовка обложек:** `textual-image` рисует настоящие пиксели в терминалах
+  с TGP или Sixel (`kitty`, WezTerm, foot, Ghostty и др.). В остальных
+  случаях используется собственный ANSI-рендер полублоками `▀` на Pillow с
+  truecolor. `ffmpeg` — необязательный fallback для экзотических встроенных
+  обложек; `viu`/`chafa` — необязательные запасные варианты, если встроенный
+  рендер недоступен. Ни одна из этих программ не требуется и в поставку не
+  входит.
+- **Лирика:** API LRCLIB через `urllib`, локальные `.lrc` и дисковый кэш.
+  Поиск идёт в фоне с задержкой; устаревшие ответы отбрасываются.
+- **Интеграция с рабочим столом:** пакеты ставят `tui-player.desktop` с
+  `Exec=player %F`, `Terminal=true`, `Icon=audio-x-generic` и основными
+  аудио-MIME-типами. Для открытия `keys.toml` используется `xdg-open`.
+- **Конфигурация:** `config.toml` и `keys.toml` в XDG-каталоге; атомарное
+  сохранение; некорректные значения откатываются к умолчаниям безопасно.
+
+</details>
+
+<details>
+<summary>📦 <b>Сборка релиза, упаковка и CI</b></summary>
+
+Релизный payload — это PyInstaller `onedir`-сборка со **встроенным Python
+3.12**, собранная в Ubuntu 22.04 (базовая glibc 2.35). Один и тот же payload
+переиспользуется во всех Linux x86_64-пакетах:
+
+- `tui-player-<version>-linux-x86_64.tar.gz` — универсальный архив с
+  `install.sh`;
+- `tui-player_<version>-1_amd64.deb` — собирается через `nfpm`;
+- `tui-player-<version>-1.x86_64.rpm` — собирается через `nfpm`;
+- `tui-player-<version>-1.src.rpm` — для Fedora COPR или
+  `rpmbuild --rebuild`;
+- `SHA256SUMS` — контрольные суммы всех артефактов;
+- `aur/PKGBUILD` и `aur/.SRCINFO` — готовый пакет `tui-player-bin` для AUR.
+
+Зависимости пакетов — ровно `mpv`, `cava` и `xdg-utils`. Лицензии Python,
+PyInstaller и встроенных Python-библиотек собираются в `licenses/` скриптом
+`scripts/collect_licenses.py`.
+
+Локальная сборка (нужны `uv`, `nfpm` 2.49.2 и желательно `rpmbuild`):
+
+```bash
+GITHUB_REPOSITORY=catsawgod/tui-player ./scripts/build_artifacts.sh
+```
+
+Всё воспроизводится в контейнерах:
+
+```bash
+podman build -t tui-player-build -f containers/Containerfile.build .
+podman run --rm -v "$PWD:/src:z" -w /src \
+  -e GITHUB_REPOSITORY=catsawgod/tui-player \
+  tui-player-build ./scripts/build_artifacts.sh
+```
+
+- `containers/Containerfile.build` — сборка/тесты и упаковка в Ubuntu 22.04;
+- `containers/Containerfile.fedora` — проверка RPM и SRPM;
+- `containers/Containerfile.arch` — проверка AUR PKGBUILD.
+
+GitHub Actions:
+
+- `.github/workflows/ci.yml` запускает тесты на Python 3.12, 3.13 и 3.14,
+  собирает артефакты и проверяет `.deb`, `.rpm`, SRPM, frozen-бинарник и
+  standalone-установщик;
+- `.github/workflows/release.yml` запускается по тегам `v*`, проверяет
+  совпадение тега с версией в `pyproject.toml` и публикует релизные файлы.
+
+Сборка из исходников:
+
+```bash
+uv sync --locked --group dev
+uv run --locked --group dev pytest -q   # 130 тестов, используется FakePlayer
+uv run --locked --group dev player ~/Музыка
+```
+
+Заметка мейнтейнеру: скопируй `dist/aur/PKGBUILD` и `dist/aur/.SRCINFO` в
+AUR-репозиторий `tui-player-bin`, а SRPM при желании загрузи в Fedora COPR.
+
+</details>
+
+## 📄 Лицензия
+
+TUI Music — свободное ПО под лицензией **GPL-3.0-or-later**. Полный текст —
+в [`LICENSE`](LICENSE), сведения о сторонних компонентах — в
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
