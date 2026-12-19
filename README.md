@@ -301,8 +301,7 @@ components.
 
 ## AI Notice
 
-AI assistance was used to write this project's code. The author could not
-write the code independently and could not find a similar program.
+I used AI to code this app cuz i don't speak python xd
 
 ---
 
