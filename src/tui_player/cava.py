@@ -22,6 +22,9 @@ CAVA_BARS = 64
 CAVA_FRAMERATE = 30
 CAVA_BAR_WIDTH = 2
 CAVA_GAP = 1
+# Нижняя полоска в тишине: видимая тёмно-серая «_» двойной ширины.
+BAR_BASE = "▁"
+BAR_BASE_COLOR = "#555555"
 
 PARTIALS = "▁▂▃▄▅▆▇█"
 
@@ -89,13 +92,16 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
 
     pitch, slots = bar_layout(width)
     levels = resample(values, slots)
+    bar_style = f"bold {BAR_BASE_COLOR}"
 
-    lines: list[str] = []
-    styles: list[str] = []
+    text = Text()
     for row in range(height):
         bottom_row = height - 1 - row
         color = gradient_color(bottom_row / max(1, height - 1))
-        chars: list[str] = []
+        style = f"bold {color}"
+        row_text = Text()
+
+        used = 0
         for index, raw in enumerate(levels):
             level = max(0.0, min(1.0, float(raw)))
             cells = level * height
@@ -108,23 +114,27 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
                 char = PARTIALS[min(7, max(0, int(fraction * 8) - 1))]
             else:
                 char = " "
-            chars.append(char * CAVA_BAR_WIDTH)
+
+            # В самом низу вместо пустоты всегда видна толстая полоска.
+            cell_style = style
+            if bottom_row == 0 and char in (" ", "▁"):
+                char = BAR_BASE
+                cell_style = bar_style
+
+            row_text.append(char * CAVA_BAR_WIDTH, style=cell_style)
+            used += CAVA_BAR_WIDTH
             if index != slots - 1:
-                chars.append(" " * CAVA_GAP)
+                row_text.append(" " * CAVA_GAP, style=cell_style)
+                used += CAVA_GAP
 
-        line = "".join(chars)
-        if len(line) < width:
-            line += " " * (width - len(line))
-        lines.append(line[:width])
-        styles.append(color)
+        if used < width:
+            row_text.append(" " * (width - used), style=style)
+        row_text.truncate(width, overflow="crop")
 
-    text = Text()
-    for index, (line, color) in enumerate(zip(lines, styles)):
-        if index:
+        if row:
             text.append("\n")
-        text.append(line, style=f"bold {color}")
+        text.append_text(row_text)
     return text
-
 
 class CavaStream:
     """Фоновый процесс cava, отдающий по строке на кадр."""
@@ -227,9 +237,20 @@ class CavaView(Static):
         self.stream.on_frame = self._on_frame
         self._active = False
         self._sync_task: asyncio.Task | None = None
+        self._listeners: list[Callable[[list[float]], None]] = []
+
+    def add_listener(self, callback: Callable[[list[float]], None]) -> None:
+        """Дополнительный потребитель кадров (например, рамка-визуализатор)."""
+        if callback not in self._listeners:
+            self._listeners.append(callback)
 
     def _on_frame(self, values: list[float]) -> None:
         self.refresh()
+        for callback in list(self._listeners):
+            try:
+                callback(values)
+            except Exception:
+                pass
 
     def set_active(self, active: bool) -> None:
         if active == self._active:

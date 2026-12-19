@@ -47,7 +47,19 @@ def test_render_bars_shape_and_gradient():
 
 def test_render_bars_empty_and_partial():
     empty = cava.render_bars([], 10, 4)
-    assert empty.plain.replace("\n", "").strip() == ""
+    lines = empty.plain.splitlines()
+    assert len(lines) == 4
+    assert all(line.strip() == "" for line in lines[:-1])
+    # В тишине нижний ряд — видимые толстые полоски, а не пустота.
+    bottom = lines[-1]
+    assert bottom.strip()
+    assert set(bottom) <= {cava.BAR_BASE, " "}
+    assert cava.BAR_BASE * cava.CAVA_BAR_WIDTH in bottom
+    base_styles = " ".join(
+        str(span.style) for span in empty.spans if cava.BAR_BASE_COLOR in str(span.style)
+    )
+    assert cava.BAR_BASE_COLOR in base_styles
+    assert cava.BAR_BASE_COLOR != "#000000"
 
     partial = cava.render_bars([0.3] * cava.CAVA_BARS, 20, 5)
     chars = partial.plain.replace("\n", "").replace(" ", "")

@@ -17,6 +17,7 @@ from textual.widgets import Static
 
 from . import artwork, lyrics, names
 from .cava import CavaView
+from .frame import FramePart
 from .library import Track
 from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
@@ -311,8 +312,8 @@ class MetadataView(Static):
         ):
             if index:
                 text.append("\n")
-            text.append(prefix, style=f"bold {META_DIM}")
-            text.append(value, style=f"bold {WHITE}")
+            text.append(prefix, style=f"bold {WHITE}")
+            text.append(value, style=names.ARTIST_COLOR)
         return text
 
 
@@ -432,10 +433,32 @@ class PlayerApp(App):
     CSS = """
     Screen {
         background: $background;
+        layout: vertical;
+    }
+
+    #frame-top,
+    #frame-bottom {
+        display: none;
+        width: 1fr;
+        height: 1;
+    }
+
+    #frame-middle {
+        width: 1fr;
+        height: 1fr;
+        layout: horizontal;
+    }
+
+    #frame-left,
+    #frame-right {
+        display: none;
+        width: 1;
+        height: 1fr;
     }
 
     #main {
         layout: vertical;
+        width: 1fr;
         height: 1fr;
         padding: 1 2;
     }
@@ -591,6 +614,7 @@ class PlayerApp(App):
         Binding("n", "next_track", "Next"),
         Binding("p", "prev_track", "Prev"),
         Binding("1", "toggle_lyrics", "Lyrics"),
+        Binding("2", "toggle_frame", "Frame"),
         Binding("L", "refresh_lyrics", "Reload lyrics"),
         Binding("q", "quit", "Quit"),
     ]
@@ -609,6 +633,7 @@ class PlayerApp(App):
         self._lyrics_mode = False
         self._wide_mode = False
         self._wide_show_cava = False
+        self._frame_enabled = False
         self._lyrics_generation = 0
         self._lyrics_task: asyncio.Task | None = None
         self._lyrics_lines: list[LyricLine] = []
@@ -617,37 +642,43 @@ class PlayerApp(App):
         self._cava_view: CavaView | None = None
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="main"):
-            with Vertical(id="standard-view"):
-                with Center(id="cover-row"):
-                    if HAS_TEXTUAL_IMAGE:
-                        yield _CoverImage(id="cover")
-                    else:
-                        yield ViuCover()
-                yield NamesArt()
-                yield Static(id="album")
-                yield LyricsView()
-                with Center(id="progress-row"):
-                    yield ProgressLine()
-                yield TransportBar()
-            with Vertical(id="wide-view"):
-                with Horizontal(id="wide-top"):
-                    yield GlyphButton("⏮", "action_prev_track", "wide-btn-prev")
-                    yield GlyphButton(PLAY_ICON, "action_toggle_pause", "wide-btn-play")
-                    yield GlyphButton("⏭", "action_next_track", "wide-btn-next")
-                    yield Static("00:00", id="wide-elapsed")
-                    yield WideProgress()
-                    yield Static("00:00", id="wide-total")
-                with Horizontal(id="wide-body"):
-                    with Vertical(id="wide-left"):
+        yield FramePart("top", "frame-top")
+        with Horizontal(id="frame-middle"):
+            yield FramePart("left", "frame-left")
+            with Vertical(id="main"):
+                with Vertical(id="standard-view"):
+                    with Center(id="cover-row"):
                         if HAS_TEXTUAL_IMAGE:
-                            yield _CoverImage(id="wide-cover")
+                            yield _CoverImage(id="cover")
                         else:
-                            yield ViuCover(id="wide-cover")
-                        yield MetadataView()
-                    with Vertical(id="wide-right"):
-                        yield LyricsView(id="wide-lyrics", align="right")
-                        yield CavaView()
+                            yield ViuCover()
+                    yield NamesArt()
+                    yield Static(id="album")
+                    yield LyricsView()
+                    with Center(id="progress-row"):
+                        yield ProgressLine()
+                    yield TransportBar()
+                with Vertical(id="wide-view"):
+                    with Horizontal(id="wide-top"):
+                        yield GlyphButton("⏮", "action_prev_track", "wide-btn-prev")
+                        yield GlyphButton(PLAY_ICON, "action_toggle_pause", "wide-btn-play")
+                        yield GlyphButton("⏭", "action_next_track", "wide-btn-next")
+                        yield Static("00:00", id="wide-elapsed")
+                        yield WideProgress()
+                        yield Static("00:00", id="wide-total")
+                    with Horizontal(id="wide-body"):
+                        with Vertical(id="wide-left"):
+                            if HAS_TEXTUAL_IMAGE:
+                                yield _CoverImage(id="wide-cover")
+                            else:
+                                yield ViuCover(id="wide-cover")
+                            yield MetadataView()
+                        with Vertical(id="wide-right"):
+                            yield LyricsView(id="wide-lyrics", align="right")
+                            yield CavaView()
+
+            yield FramePart("right", "frame-right")
+        yield FramePart("bottom", "frame-bottom")
 
     def get_default_screen(self) -> Screen:
         return PlayerScreen(id="_default")
@@ -655,6 +686,7 @@ class PlayerApp(App):
     async def on_mount(self) -> None:
         self.theme = "bratty"
         self._cava_view = self.query_one("#wide-cava", CavaView)
+        self._cava_view.add_listener(self._on_cava_frame)
         self.query_one("#lyrics", LyricsView).display = False
         self._apply_layout()
 
@@ -685,6 +717,34 @@ class PlayerApp(App):
                 self.query_one(selector, GlyphButton).set_label(label)
             except Exception:
                 pass
+
+    def _on_cava_frame(self, values: list[float]) -> None:
+        if not self._frame_enabled:
+            return
+        for part in self.query(FramePart):
+            part.set_levels(values)
+
+    def _sync_frame(self, enabled: bool, width: int, height: int) -> None:
+        parts = {part.side: part for part in self.query(FramePart)}
+        if len(parts) != 4:
+            return
+        if not enabled:
+            for part in parts.values():
+                part.display = False
+            return
+
+        side_height = max(0, height - 2)
+        total = max(1, 2 * width + 2 * side_height)
+        offsets = (
+            ("top", 0, False),
+            ("right", width, False),
+            ("bottom", width + side_height, True),
+            ("left", width + side_height + width, True),
+        )
+        for side, offset, reverse in offsets:
+            part = parts[side]
+            part.display = True
+            part.configure(offset=offset, total=total, reverse=reverse)
 
     def _sync_playback_views(self, position: float, duration: float) -> None:
         self._position = max(0.0, float(position or 0))
@@ -741,7 +801,7 @@ class PlayerApp(App):
         if not self._wide_mode:
             lyrics_view.display = True
             cava_view.display = False
-            cava_view.set_active(False)
+            cava_view.set_active(self._frame_enabled)
             return
 
         has_lyrics = bool(self._lyrics_lines)
@@ -749,10 +809,13 @@ class PlayerApp(App):
         show_cava = self._wide_show_cava or (not has_lyrics and not searching)
         lyrics_view.display = not show_cava
         cava_view.display = show_cava
-        cava_view.set_active(show_cava)
+        cava_view.set_active(show_cava or self._frame_enabled)
 
     def _apply_layout(self) -> None:
-        width, height = self.size.width, self.size.height
+        raw_width, raw_height = self.size.width, self.size.height
+        frame_on = self._frame_enabled and raw_width >= 2 and raw_height >= 2
+        width = max(1, raw_width - (2 if frame_on else 0))
+        height = max(1, raw_height - (2 if frame_on else 0))
         wide = is_wide_layout(width, height)
         if wide != self._wide_mode:
             self._wide_mode = wide
@@ -762,6 +825,7 @@ class PlayerApp(App):
                 self._apply_standard_lyrics_mode(False)
             self._sync_view_visibility()
 
+        self._sync_frame(frame_on, raw_width, raw_height)
         if wide:
             self._apply_wide_layout(width, height)
         else:
@@ -1013,6 +1077,12 @@ class PlayerApp(App):
             self._sync_right_pane()
             return
         self._set_lyrics_mode(not self._lyrics_mode)
+
+    def action_toggle_frame(self) -> None:
+        self._frame_enabled = not self._frame_enabled
+        self._apply_layout()
+        if self._frame_enabled and self._cava_view is not None:
+            self._on_cava_frame(self._cava_view.stream.bars)
 
     def action_refresh_lyrics(self) -> None:
         if not self.tracks or not lyrics.enabled():

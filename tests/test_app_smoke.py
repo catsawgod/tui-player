@@ -690,15 +690,18 @@ def _brightness(color: str) -> int:
     return int(color[0:2], 16) + int(color[2:4], 16) + int(color[4:6], 16)
 
 
-async def test_wide_metadata_values_are_white(tmp_path: Path):
+async def test_wide_metadata_labels_white_values_grey(tmp_path: Path):
     app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         rendered = app.query_one(MetadataView).render()
-        assert "#ffffff" in _style_at(rendered, "First")
-        assert "#ffffff" in _style_at(rendered, "Artist A")
-        # Подпись остаётся серой.
-        assert "#ffffff" not in _style_at(rendered, "Song:")
+        # Подписи белые.
+        for label in ("Song:", "Artist:", "Album:"):
+            assert "#ffffff" in _style_at(rendered, label)
+        # Значения серые.
+        for value in ("First", "Artist A"):
+            assert "#ffffff" not in _style_at(rendered, value)
+            assert "#8f8f8f" in _style_at(rendered, value)
 
 
 async def test_lyrics_only_one_previous_line_and_fade(
@@ -909,3 +912,76 @@ async def test_key_1_toggles_standard_lyrics_and_l_is_unbound(
         await pilot.press("l")
         await pilot.pause()
         assert view.display is False
+
+
+async def test_frame_toggle_with_key_2_and_border_geometry(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        selectors = ("#frame-top", "#frame-bottom", "#frame-left", "#frame-right")
+        assert app._frame_enabled is False
+        for selector in selectors:
+            assert app.query_one(selector).display is False
+        cava = app.query_one(CavaView)
+        assert cava._active is False
+
+        await pilot.press("2")
+        await pilot.pause()
+
+        assert app._frame_enabled is True
+        for selector in selectors:
+            assert app.query_one(selector).display is True
+        # Рамка занимает ровно по одной клетке с каждой стороны окна.
+        top = app.query_one("#frame-top")
+        bottom = app.query_one("#frame-bottom")
+        left = app.query_one("#frame-left")
+        right = app.query_one("#frame-right")
+        main = app.query_one("#main")
+        assert top.region.y == 0 and top.region.height == 1
+        assert top.region.width == 90
+        assert bottom.region.bottom == 40 and bottom.region.height == 1
+        assert left.region.x == 0 and left.region.width == 1
+        assert right.region.right == 90 and right.region.width == 1
+        assert main.region.x >= 1 and main.region.right <= 89
+        assert main.region.y >= 1 and main.region.bottom <= 39
+        # В узком окне cava всё равно работает ради рамки.
+        assert cava._active is True
+
+        pattern = top.render().plain
+        assert len(pattern) == 90
+        assert all(char in "✿·✦·❀·★·❁·✧·✺·❋·" for char in pattern)
+        assert any(char in pattern for char in "✿❀❁★")
+
+        # Звук меняет яркость рамки в чёрно-белой градации.
+        app._on_cava_frame([0.0] * 64)
+        dark = top.render()
+        app._on_cava_frame([1.0] * 64)
+        bright = top.render()
+        assert any("#444444" in str(span.style) for span in dark.spans)
+        assert any("#ffffff" in str(span.style) for span in bright.spans)
+
+        await pilot.press("2")
+        await pilot.pause()
+        assert app._frame_enabled is False
+        for selector in selectors:
+            assert app.query_one(selector).display is False
+        assert cava._active is False
+
+
+async def test_frame_canvas_shrinks_wide_threshold(tmp_path: Path):
+    # 100×20 — широкая без рамки; с рамкой внутренняя область 98×18 уже нет.
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(100, 20)) as pilot:
+        await pilot.pause()
+        assert app._wide_mode is True
+
+        await pilot.press("2")
+        await pilot.pause()
+        assert app._frame_enabled is True
+        assert app._wide_mode is False
+        assert app.query_one("#standard-view").display is True
+        assert app.query_one("#wide-view").display is False
+
+        await pilot.press("2")
+        await pilot.pause()
+        assert app._wide_mode is True
