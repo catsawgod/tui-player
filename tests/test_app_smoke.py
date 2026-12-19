@@ -30,6 +30,7 @@ from tui_player.cava import CavaView, render_bars
 from tui_player.frame import FramePart
 from tui_player.library import Track
 from tui_player.lyrics import LyricLine
+from tui_player.mpv import MpvError
 from tui_player.themes import (
     DEFAULT_PALETTE,
     LIME,
@@ -127,6 +128,19 @@ async def test_app_loads_first_track(tmp_path: Path):
         names = app.query_one(NamesArt)
         assert names.track == "First"
         assert names.artist == "Artist A"
+
+
+async def test_mpv_start_error_shows_detail(tmp_path: Path):
+    class FailingPlayer(FakePlayer):
+        async def start(self) -> None:
+            raise MpvError("mpv не запустился", "код выхода 3: boom")
+
+    app = PlayerApp(make_tracks(tmp_path), player=FailingPlayer())
+
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        assert app.query_one(NamesArt).track == "mpv не запустился"
+        assert app.query_one(MetadataView).album == "код выхода 3: boom"
 
 
 async def test_theme_is_bratty(tmp_path: Path):

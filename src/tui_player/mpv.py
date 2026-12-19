@@ -5,12 +5,20 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
+from typing import IO
+
+MPV_START_TIMEOUT = 15.0
+MPV_POLL_INTERVAL = 0.05
+STDERR_TAIL_LIMIT = 4096
 
 
 class MpvError(RuntimeError):
-    pass
+    def __init__(self, message: str, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
 
 
 class MpvPlayer:
@@ -23,47 +31,128 @@ class MpvPlayer:
         self._reader_task: asyncio.Task | None = None
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 1
+        self._stderr_file: IO[bytes] | None = None
         self.socket_path: Path | None = None
 
     @property
     def running(self) -> bool:
         return self._proc is not None and self._proc.returncode is None
 
+    def _socket_path(self) -> Path:
+        """Короткий путь к сокету в доступном на запись каталоге."""
+        name = f"tui-player-{os.getuid()}.sock"
+        candidates: list[Path] = []
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime:
+            candidates.append(Path(runtime) / name)
+        candidates.append(Path(tempfile.gettempdir()) / name)
+        candidates.append(Path("/tmp") / name)
+        for path in candidates:
+            parent = path.parent
+            try:
+                if (
+                    parent.is_dir()
+                    and os.access(parent, os.W_OK | os.X_OK)
+                    and len(os.fsencode(path)) < 100
+                ):
+                    return path
+            except OSError:
+                continue
+        return Path("/tmp") / f"tp-{os.getuid()}.sock"
+
+    @staticmethod
+    def _start_timeout() -> float:
+        raw = os.environ.get("TUI_PLAYER_MPV_TIMEOUT")
+        if raw:
+            try:
+                value = float(raw)
+            except ValueError:
+                pass
+            else:
+                if value > 0:
+                    return value
+        return MPV_START_TIMEOUT
+
+    def _stderr_tail(self) -> str:
+        file = self._stderr_file
+        if file is None:
+            return ""
+        try:
+            file.flush()
+            file.seek(0)
+            data = file.read()[-STDERR_TAIL_LIMIT:]
+        except (OSError, ValueError):
+            return ""
+        lines = [
+            line.strip()
+            for line in data.decode("utf-8", errors="replace").splitlines()
+            if line.strip()
+        ]
+        if not lines:
+            return ""
+        return " | ".join(lines[-2:])[:300]
+
     async def start(self) -> None:
         if self.running:
             return
+        if self._proc is not None or self._stderr_file is not None:
+            await self.close()
 
-        runtime = Path(os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir()))
-        self.socket_path = runtime / f"tui-player-{os.getuid()}.sock"
+        if shutil.which("mpv") is None:
+            raise MpvError(
+                "mpv не установлен",
+                "Установи пакет mpv: sudo apt install mpv",
+            )
+
+        self.socket_path = self._socket_path()
         self.socket_path.unlink(missing_ok=True)
+        self._stderr_file = tempfile.TemporaryFile(mode="w+b")
+        try:
+            self._proc = await asyncio.create_subprocess_exec(
+                "mpv",
+                "--idle=yes",
+                "--no-video",
+                "--no-terminal",
+                "--really-quiet",
+                "--audio-display=no",
+                "--force-window=no",
+                f"--input-ipc-server={self.socket_path}",
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=self._stderr_file,
+            )
+        except OSError as error:
+            await self.close()
+            raise MpvError("mpv не запустился", str(error)) from error
 
-        self._proc = await asyncio.create_subprocess_exec(
-            "mpv",
-            "--idle=yes",
-            "--no-video",
-            "--no-terminal",
-            "--really-quiet",
-            "--audio-display=no",
-            "--force-window=no",
-            f"--input-ipc-server={self.socket_path}",
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-
-        for _ in range(100):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._start_timeout()
+        while True:
             if self.socket_path.exists():
                 try:
                     self._reader, self._writer = await asyncio.open_unix_connection(
                         str(self.socket_path)
                     )
                     break
-                except (FileNotFoundError, ConnectionRefusedError):
+                except OSError:
                     pass
-            await asyncio.sleep(0.05)
-        else:
-            await self.close()
-            raise MpvError("mpv не запустился: сокет не появился")
+
+            if self._proc is not None and self._proc.returncode is not None:
+                code = self._proc.returncode
+                tail = self._stderr_tail()
+                await self.close()
+                detail = f"код выхода {code}"
+                if tail:
+                    detail = f"{detail}: {tail}"
+                raise MpvError("mpv не запустился", detail)
+
+            if loop.time() >= deadline:
+                tail = self._stderr_tail()
+                await self.close()
+                detail = tail or "сокет не появился; проверь запуск: mpv --version"
+                raise MpvError("mpv не запустился: сокет не появился", detail)
+
+            await asyncio.sleep(MPV_POLL_INTERVAL)
 
         self._reader_task = asyncio.create_task(self._read_loop())
 
@@ -148,5 +237,11 @@ class MpvPlayer:
             except asyncio.TimeoutError:
                 self._proc.kill()
         self._proc = None
+        if self._stderr_file is not None:
+            try:
+                self._stderr_file.close()
+            except OSError:
+                pass
+            self._stderr_file = None
         if self.socket_path is not None:
             self.socket_path.unlink(missing_ok=True)

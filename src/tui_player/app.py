@@ -1085,7 +1085,7 @@ class PlayerApp(App):
         try:
             await self.player.start()
         except MpvError as error:
-            self._show_message(str(error))
+            self._show_message(str(error), error.detail)
             return
 
         if not self.tracks:

@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 from .library import Track
 
 LRCLIB_BASE = "https://lrclib.net"
-USER_AGENT = "tui-player/0.1.0 (local)"
+USER_AGENT = "tui-player/0.1.1 (local)"
 REQUEST_TIMEOUT = 5.0
 DURATION_TOLERANCE = 3.0
 

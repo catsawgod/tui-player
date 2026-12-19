@@ -1,6 +1,6 @@
 [project]
 name = "tui-player"
-version = "0.1.0"
+version = "0.1.1"
 description = "Minimal terminal music player with cover art, synced lyrics and visualizer"
 readme = "README.md"
 requires-python = ">=3.12"
