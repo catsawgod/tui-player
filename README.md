@@ -60,14 +60,14 @@ already bundled.**
 </details>
 
 <details>
-<summary>Fedora/RHEL/OpenSUSE<summary>
+<summary>Fedora/RHEL/OpenSUSE</summary>
 
   Download the `.rpm` file, then install it
   
 </details>
 
 <details>
-<summary>Arch Linux (AUR)<summary>
+<summary>Arch Linux (AUR)</summary>
 
 ```bash
 yay -S tui-player-bin
@@ -75,7 +75,7 @@ yay -S tui-player-bin
 </details>
 
 <details>
-<summary>Any Distro - standalone<summary>
+<summary>Any Distro - standalone</summary>
 
 Download the `tar.gz`, unpack it and run the installer:
 
@@ -298,6 +298,11 @@ TUI Music is free software licensed under **GPL-3.0-or-later**. See
 [`LICENSE`](LICENSE) for the full text and
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for bundled third-party
 components.
+
+## AI Notice
+
+AI assistance was used to write this project's code. The author could not
+write the code independently and could not find a similar program.
 
 ---
 
@@ -606,3 +611,8 @@ AUR-репозиторий `tui-player-bin`, а SRPM при желании за�
 TUI Music — свободное ПО под лицензией **GPL-3.0-or-later**. Полный текст —
 в [`LICENSE`](LICENSE), сведения о сторонних компонентах — в
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Примечание об ИИ
+
+Для написания кода проекта использовался ИИ: автор сам не умеет писать код
+и не смог найти похожую программу.
