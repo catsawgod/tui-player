@@ -57,14 +57,14 @@ already bundled.**
 
   Download the `.deb` file, then install it
   
-<details>
+</details>
 
 <details>
 <summary>Fedora/RHEL/OpenSUSE<summary>
 
   Download the `.rpm` file, then install it
   
-<details>
+</details>
 
 <details>
 <summary>Arch Linux (AUR)<summary>
@@ -72,7 +72,7 @@ already bundled.**
 ```bash
 yay -S tui-player-bin
 ```
-<details>
+</details>
 
 <details>
 <summary>Any Distro - standalone<summary>
@@ -90,7 +90,7 @@ player for your user, creates the `player` and `tui-player` commands, adds a
 desktop entry, and offers to install any missing system pieces for you.
 Use `./install.sh --no-deps` to skip system packages or
 `./install.sh --set-default` to make TUI Music your default audio player.
-<details>
+</details>
   
 ### Start listening from ur file manager OR terminal
 
