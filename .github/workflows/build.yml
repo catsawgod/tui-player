@@ -72,7 +72,6 @@ jobs:
           rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "mpv"
           rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "cava"
           rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "xdg-utils"
-          rpm -qpi "dist/tui-player-${version}-1.src.rpm" >/dev/null
 
           desktop-file-validate build/package/tui-player.desktop
 
@@ -93,9 +92,7 @@ jobs:
           path: |
             dist/tui-player-*.tar.gz
             dist/tui-player_*.deb
-            dist/tui-player-*.rpm
+            dist/tui-player-*-1.x86_64.rpm
             dist/SHA256SUMS
             dist/aur/PKGBUILD
-            dist/aur/.SRCINFO
-          include-hidden-files: true
           if-no-files-found: error

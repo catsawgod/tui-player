@@ -87,19 +87,8 @@ if [[ "$SKIP_PACKAGES" != "1" ]]; then
 fi
 
 if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
-    echo "==> Генерирую AUR PKGBUILD и .SRCINFO"
-    VERSION="$VERSION" ./scripts/render_aur_pkgbuild.sh "$TARBALL" "$DIST_DIR/aur"
-    if command -v rpmbuild >/dev/null 2>&1; then
-        echo "==> Собираю SRPM"
-        VERSION="$VERSION" ./scripts/build_srpm.sh "$TARBALL" "$DIST_DIR"
-        for srpm in "$DIST_DIR"/*.src.rpm; do
-            if [[ -f "$srpm" ]]; then
-                ARTIFACTS+=("$srpm")
-            fi
-        done
-    else
-        echo "==> rpmbuild не найден — SRPM не собирается" >&2
-    fi
+    echo "==> Генерирую PKGBUILD"
+    VERSION="$VERSION" ./scripts/render_pkgbuild.sh "$TARBALL" "$DIST_DIR/aur"
 fi
 
 echo "==> Контрольные суммы"

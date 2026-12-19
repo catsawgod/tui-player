@@ -36,10 +36,9 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             dist/tui-player-*.tar.gz \
             dist/tui-player_*.deb \
-            dist/tui-player-*.rpm \
+            dist/tui-player-*-1.x86_64.rpm \
             dist/SHA256SUMS \
             "dist/aur/PKGBUILD#PKGBUILD" \
-            "dist/aur/.SRCINFO#SRCINFO" \
             --repo "$GITHUB_REPOSITORY" \
             --title "TUI Music $GITHUB_REF_NAME" \
             --generate-notes

@@ -10,7 +10,7 @@
 
 <p align="center">
   <b>A cute music player that lives right in your terminal.</b><br>
-  Standalone · <code>.deb</code> · <code>.rpm</code> · AUR
+  Standalone · <code>.deb</code> · <code>.rpm</code> · <code>PKGBUILD</code>
 </p>
 
 A simple music player for your terminal: HD album art, on-screen controls and customizable keybinds, auto synced lyrics.
@@ -67,11 +67,18 @@ already bundled.**
 </details>
 
 <details>
-<summary>Arch Linux (AUR)</summary>
+<summary>Arch Linux (PKGBUILD)</summary>
+
+Download `PKGBUILD` from the release into an empty folder, then build and
+install it:
 
 ```bash
-yay -S tui-player-bin
+makepkg -si
 ```
+
+Needs `base-devel`. The PKGBUILD downloads this release, pulls in the
+dependencies and installs the `player` and `tui-player` commands plus the
+desktop entry.
 </details>
 
 <details>
@@ -240,16 +247,14 @@ payload is reused for every Linux x86_64 package:
   `install.sh`;
 - `tui-player_<version>-1_amd64.deb` — built with `nfpm`;
 - `tui-player-<version>-1.x86_64.rpm` — built with `nfpm`;
-- `tui-player-<version>-1.src.rpm` — for Fedora COPR or `rpmbuild --rebuild`;
 - `SHA256SUMS` — checksums for all artifacts;
-- `aur/PKGBUILD` and `aur/.SRCINFO` — generated `tui-player-bin` package for
-  the AUR.
+- `PKGBUILD` — Arch Linux build script for manual installation (see above).
 
 Runtime package dependencies are exactly `mpv`, `cava` and `xdg-utils`.
 Licenses for Python, PyInstaller and bundled Python packages are collected
 into `licenses/` by `scripts/collect_licenses.py`.
 
-Local build (requires `uv`, `nfpm` 2.49.2 and preferably `rpmbuild`):
+Local build (requires `uv` and `nfpm` 2.49.2):
 
 ```bash
 GITHUB_REPOSITORY=catsawgod/tui-player ./scripts/build_artifacts.sh
@@ -265,13 +270,13 @@ podman run --rm -v "$PWD:/src:z" -w /src \
 ```
 
 - `containers/Containerfile.build` — Ubuntu 22.04 build/test and packaging;
-- `containers/Containerfile.fedora` — RPM and SRPM validation;
-- `containers/Containerfile.arch` — AUR PKGBUILD validation.
+- `containers/Containerfile.fedora` — RPM validation;
+- `containers/Containerfile.arch` — PKGBUILD build validation.
 
 GitHub Actions:
 
 - `.github/workflows/ci.yml` runs tests on Python 3.12, 3.13 and 3.14,
-  builds the artifacts and validates `.deb`, `.rpm`, SRPM, the frozen binary
+  builds the artifacts and validates `.deb`, `.rpm`, the frozen binary
   and the standalone installer;
 - `.github/workflows/release.yml` runs on `v*` tags, checks that the tag
   matches the version in `pyproject.toml`, and publishes the release assets.
@@ -284,9 +289,6 @@ uv run --locked --group dev pytest -q   # 130 tests, FakePlayer used
 uv run --locked --group dev player ~/Music
 ```
 
-Release notes for maintainers: copy `dist/aur/PKGBUILD` and
-`dist/aur/.SRCINFO` to the AUR `tui-player-bin` repository, and optionally
-upload the SRPM to Fedora COPR.
 
 </details>
 
@@ -315,7 +317,7 @@ I used AI to code this app cuz i don't speak python xd
 
 <p align="center">
   <b>Красивый музыкальный плеер для терминала.</b><br>
-  Готовый архив · <code>.deb</code> · <code>.rpm</code> · AUR
+  Готовый архив · <code>.deb</code> · <code>.rpm</code> · <code>PKGBUILD</code>
 </p>
 
 Простой и лаконичный музыкальный плеер для терминала: HD-обложки, управление на экране,
@@ -370,11 +372,16 @@ I used AI to code this app cuz i don't speak python xd
 </details>
 
 <details>
-<summary>Arch Linux (AUR)</summary>
+<summary>Arch Linux (PKGBUILD)</summary>
+
+Скачай `PKGBUILD` из релиза в пустую папку, затем собери и установи пакет:
 
 ```bash
-yay -S tui-player-bin
+makepkg -si
 ```
+
+Нужен `base-devel`. PKGBUILD сам скачает этот релиз, подтянет зависимости
+и поставит команды `player` и `tui-player` плюс ярлык в меню приложений.
 </details>
 
 <details>
@@ -546,16 +553,14 @@ quit = "q"
   `install.sh`;
 - `tui-player_<version>-1_amd64.deb` — собирается через `nfpm`;
 - `tui-player-<version>-1.x86_64.rpm` — собирается через `nfpm`;
-- `tui-player-<version>-1.src.rpm` — для Fedora COPR или
-  `rpmbuild --rebuild`;
 - `SHA256SUMS` — контрольные суммы всех артефактов;
-- `aur/PKGBUILD` и `aur/.SRCINFO` — готовый пакет `tui-player-bin` для AUR.
+- `PKGBUILD` — скрипт сборки для Arch Linux (ручная установка, см. выше).
 
 Зависимости пакетов — ровно `mpv`, `cava` и `xdg-utils`. Лицензии Python,
 PyInstaller и встроенных Python-библиотек собираются в `licenses/` скриптом
 `scripts/collect_licenses.py`.
 
-Локальная сборка (нужны `uv`, `nfpm` 2.49.2 и желательно `rpmbuild`):
+Локальная сборка (нужны `uv` и `nfpm` 2.49.2):
 
 ```bash
 GITHUB_REPOSITORY=catsawgod/tui-player ./scripts/build_artifacts.sh
@@ -571,13 +576,13 @@ podman run --rm -v "$PWD:/src:z" -w /src \
 ```
 
 - `containers/Containerfile.build` — сборка/тесты и упаковка в Ubuntu 22.04;
-- `containers/Containerfile.fedora` — проверка RPM и SRPM;
-- `containers/Containerfile.arch` — проверка AUR PKGBUILD.
+- `containers/Containerfile.fedora` — проверка RPM;
+- `containers/Containerfile.arch` — проверка сборки по PKGBUILD.
 
 GitHub Actions:
 
 - `.github/workflows/ci.yml` запускает тесты на Python 3.12, 3.13 и 3.14,
-  собирает артефакты и проверяет `.deb`, `.rpm`, SRPM, frozen-бинарник и
+  собирает артефакты и проверяет `.deb`, `.rpm`, frozen-бинарник и
   standalone-установщик;
 - `.github/workflows/release.yml` запускается по тегам `v*`, проверяет
   совпадение тега с версией в `pyproject.toml` и публикует релизные файлы.
@@ -590,8 +595,6 @@ uv run --locked --group dev pytest -q   # 130 тестов, использует
 uv run --locked --group dev player ~/Музыка
 ```
 
-Заметка мейнтейнеру: скопируй `dist/aur/PKGBUILD` и `dist/aur/.SRCINFO` в
-AUR-репозиторий `tui-player-bin`, а SRPM при желании загрузи в Fedora COPR.
 
 </details>
 

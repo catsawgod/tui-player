@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Подставляет версию, ссылку на GitHub Release и sha256 в PKGBUILD для AUR.
+# Подставляет версию, ссылку на GitHub Release и sha256 в PKGBUILD для Arch Linux.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,13 +32,5 @@ sed \
     -e "s|@SOURCE_URL@|$SOURCE_URL|g" \
     -e "s|@SHA256@|$SHA256|g" \
     packaging/aur/PKGBUILD.in > "$OUT_DIR/PKGBUILD"
-sed \
-    -e "s|@VERSION@|$VERSION|g" \
-    -e "s|@REPOSITORY@|$REPOSITORY|g" \
-    -e "s|@SOURCE_URL@|$SOURCE_URL|g" \
-    -e "s|@SHA256@|$SHA256|g" \
-    packaging/aur/SRCINFO.in > "$OUT_DIR/.SRCINFO"
-
 echo "PKGBUILD: $OUT_DIR/PKGBUILD"
-echo ".SRCINFO: $OUT_DIR/.SRCINFO"
 echo "source:   $SOURCE_URL"
