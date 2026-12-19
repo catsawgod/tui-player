@@ -148,11 +148,13 @@ bash scripts/install.sh       # установить команду player и .d
   Колонки толстые (`CAVA_BAR_WIDTH = 2`) и плотные (`CAVA_GAP = 1`), число
   колонок и шаг считает `cava.bar_layout` по ширине панели; отступ правой
   колонки от обложки — 4 клетки. Градиент считается внутри каждого столбика
-  по его высоте: чистый чёрный (`BAR_LOW = "#000000"`) снизу → акцент с
-  середины (`gradient_color(t, accent)`), выше — полностью акцент. `CavaView`
-  хранит `self.accent` (его ставит `_sync_palette_targets`) и передаёт в
-  `render_bars(..., accent=...)`; без аргумента используется `BAR_HIGH = LIME`
-  для обратной совместимости тестов. Никаких синтетических
+  по его высоте: цвет фона (`background`) снизу → акцент с середины
+  (`gradient_color(t, accent, background)`), выше — полностью акцент.
+  `CavaView` хранит `self.accent` и `self.background` (их ставит
+  `_sync_palette_targets` через `set_palette(palette.accent,
+  palette.background)`) и передаёт в `render_bars(..., accent=...,
+  background=...)`; без аргументов используются `BAR_LOW = "#000000"` и
+  `BAR_HIGH = LIME` для обратной совместимости тестов. Никаких синтетических
   ascii-подчёркиваний нет: при непустом потоке `cava` каждый столбик получает
   минимум `MIN_BAR_CELLS = 0.5` клетки и тихие уровни рисуются низкими
   блоками из `PARTIALS`. Пустой поток (`[]`, нет cava) даёт пустое поле.
@@ -166,11 +168,12 @@ bash scripts/install.sh       # установить команду player и .d
   сторона в обратном порядке) и общую длину периметра. `CavaView` раздаёт
   кадры слушателям (`add_listener`), приложение через `_on_cava_frame`
   обновляет `FramePart.set_levels`. Узор — крупные цветочки/звёздочки/точки
-  (`FRAME_PATTERN`). Градиент: `FRAME_DIM = "#000000"` → пользовательский
-  акцент (`frame_color(level, accent)`; `FRAME_BRIGHT = LIME` — дефолт).
-  `FramePart.set_accent` получает `palette.accent` из `_sync_palette_targets`,
-  поэтому рамка и `cava` всегда одного акцента. В тишине и без cava рамка
-  полностью чёрная.
+  (`FRAME_PATTERN`). Градиент: цвет фона → пользовательский акцент
+  (`frame_color(level, accent, background)`; без аргументов `FRAME_DIM =
+  "#000000"`, `FRAME_BRIGHT = LIME`). `FramePart.set_palette` получает
+  `palette.accent` и `palette.background` из `_sync_palette_targets`, поэтому
+  рамка и `cava` всегда используют одну пару цветов: в тишине рамка цвета
+  фона (чёрная на тёмной теме, светлая на светлой), на пике — акцент.
 - Событие resize до `App.on_resize` не доходит (его ловит Screen), поэтому
   перестройка раскладки висит на `PlayerScreen.on_resize`.
 - Лирика: источник — сайдкар `.lrc` → кэш `~/.cache/tui-player/lyrics/` →
@@ -185,8 +188,9 @@ bash scripts/install.sh       # установить команду player и .d
   всегда подменяют и никогда не запускают.
 - `LyricsView` рендерит лирику вручную и сверху вниз: строка 1 — только
   одна предыдущая (обрезается до одной строки), строка 2 — текущая
-  (`LIME`), ниже — следующие строки с цветом от `ARTIST_COLOR` к чёрному
-  (`themes.mix_color`). Раньше предыдущих строк нет. В обычном режиме
+  (`palette.accent_text`), ниже — следующие строки с цветом от
+  `palette.muted` к `palette.background` (`themes.mix_color`). Раньше
+  предыдущих строк нет. В обычном режиме
   `#lyrics` скрыт, `#cover-row` и `#album` видимы; в полноэкранном режиме
   лирики (только обычная раскладка) наоборот, строка имён, прогресс
   и кнопки остаются. В широкой раскладке `#wide-lyrics` в правой колонке

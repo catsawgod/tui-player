@@ -143,3 +143,31 @@ def test_gradient_and_bars_use_custom_accent():
     assert LIME not in top_style
     assert "#000000" not in top_style or _style_color(top_style) != "#000000"
     assert _style_color(bottom_style) != custom
+
+
+def test_gradient_and_bars_start_from_background():
+    custom = "#ff00aa"
+    background = "#ffffff"
+    assert cava.gradient_color(0.0, custom, background) == background
+    assert cava.gradient_color(0.25, custom, background) == cava.mix_color(
+        background, custom, 0.5
+    )
+    assert cava.gradient_color(0.5, custom, background) == custom
+    assert cava.gradient_color(1.0, custom, background) == custom
+
+    rendered = cava.render_bars(
+        [1.0] * cava.CAVA_BARS,
+        23,
+        7,
+        accent=custom,
+        background=background,
+    )
+    lines = rendered.plain.splitlines()
+    top_style = _style_at_line(rendered, lines, 0)
+    bottom_style = _style_at_line(rendered, lines, -1)
+    bottom_color = _style_color(bottom_style)
+    assert custom in top_style
+    assert bottom_color != custom
+    # Низ градиента светлый (смесь белого фона с акцентом), а не чёрный.
+    assert _brightness(bottom_color) > _brightness(custom)
+    assert _brightness(bottom_color) > 3 * 128

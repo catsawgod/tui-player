@@ -1058,11 +1058,11 @@ class PlayerApp(App):
 
     def _sync_palette_targets(self) -> None:
         """Раздаёт текущий акцент визуализаторам и перерисовывает виджеты."""
-        accent = self.palette.accent
+        palette = self.palette
         for part in self.query(FramePart):
-            part.set_accent(accent)
+            part.set_palette(palette.accent, palette.background)
         if self._cava_view is not None:
-            self._cava_view.set_accent(accent)
+            self._cava_view.set_palette(palette.accent, palette.background)
         for widget_type in (
             NamesArt,
             LyricsView,

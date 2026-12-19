@@ -67,3 +67,21 @@ def test_frame_part_reverse_offset_and_vertical_layout():
     assert lines == [
         frame.frame_char((10 + 4 - 1 - index) % 16) for index in range(4)
     ]
+
+
+def test_frame_gradient_starts_from_background():
+    accent = "#ff00aa"
+    background = "#ffffff"
+    assert frame.frame_color(0.0, accent, background) == background
+    assert frame.frame_color(1.0, accent, background) == accent
+    assert frame.frame_color(0.25, accent, background) != background
+    assert frame.frame_color(0.25, accent, background) != accent
+
+    silent = frame.render_frame_part(
+        20, total=20, levels=[0.0] * 20, accent=accent, background=background
+    )
+    peak = frame.render_frame_part(
+        20, total=20, levels=[1.0] * 20, accent=accent, background=background
+    )
+    assert all(background in str(span.style) for span in silent.spans)
+    assert all(accent in str(span.style) for span in peak.spans)

@@ -13,10 +13,14 @@ FRAME_DIM = "#000000"
 FRAME_BRIGHT = LIME
 
 
-def frame_color(level: float, accent: str | None = None) -> str:
-    """Градация от чистого чёрного в тишине → акцент на пике."""
+def frame_color(
+    level: float,
+    accent: str | None = None,
+    background: str | None = None,
+) -> str:
+    """Градация от цвета фона в тишине → акцент на пике."""
     t = max(0.0, min(1.0, float(level)))
-    return mix_color(FRAME_DIM, accent or FRAME_BRIGHT, t)
+    return mix_color(background or FRAME_DIM, accent or FRAME_BRIGHT, t)
 
 
 def frame_char(position: int) -> str:
@@ -32,6 +36,7 @@ def render_frame_part(
     levels: list[float] | None = None,
     vertical: bool = False,
     accent: str | None = None,
+    background: str | None = None,
 ) -> Text:
     """Рисует сторону рамки; позиции идут по периметру по часовой стрелке."""
     text = Text()
@@ -50,7 +55,10 @@ def render_frame_part(
             level = levels[min(len(levels) - 1, band)]
         else:
             level = 0.0
-        text.append(frame_char(position), style=f"bold {frame_color(level, accent)}")
+        text.append(
+            frame_char(position),
+            style=f"bold {frame_color(level, accent, background)}",
+        )
     return text
 
 
@@ -66,6 +74,7 @@ class FramePart(Static):
         self._reverse = False
         self._levels: list[float] = []
         self._accent: str | None = None
+        self._background: str | None = None
 
     def configure(
         self, *, offset: int, total: int, reverse: bool = False
@@ -75,8 +84,11 @@ class FramePart(Static):
         self._reverse = reverse
         self.refresh()
 
-    def set_accent(self, accent: str | None) -> None:
+    def set_palette(
+        self, accent: str | None, background: str | None
+    ) -> None:
         self._accent = accent
+        self._background = background
         self.refresh()
 
     def set_levels(self, levels: list[float]) -> None:
@@ -94,4 +106,5 @@ class FramePart(Static):
             levels=self._levels,
             vertical=self.vertical,
             accent=self._accent,
+            background=self._background,
         )

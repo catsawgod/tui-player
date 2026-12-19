@@ -15,7 +15,8 @@ from textual.widgets import Static
 
 from .themes import LIME, mix_color
 
-# Градиент только в нижней половине: чёрный снизу → чистый лайм к середине.
+# Градиент только в нижней половине: фон снизу → акцент к середине.
+# BAR_LOW/BAR_HIGH — запасные цвета по умолчанию вне приложения.
 BAR_LOW = "#000000"
 BAR_HIGH = LIME
 CAVA_BARS = 64
@@ -54,10 +55,14 @@ def enabled() -> bool:
     return shutil.which("cava") is not None
 
 
-def gradient_color(t: float, accent: str | None = None) -> str:
-    """Цвет на высоте t (0 — низ, 1 — верх): акцент с середины и выше."""
+def gradient_color(
+    t: float,
+    accent: str | None = None,
+    background: str | None = None,
+) -> str:
+    """Цвет на высоте t (0 — низ): от фона к акценту, выше середины — акцент."""
     return mix_color(
-        BAR_LOW,
+        background or BAR_LOW,
         accent or BAR_HIGH,
         min(1.0, max(0.0, t) * 2.0),
     )
@@ -94,6 +99,7 @@ def render_bars(
     height: int,
     *,
     accent: str | None = None,
+    background: str | None = None,
 ) -> Text:
     """Рисует вертикальные бары; градиент считается внутри каждого столбика."""
     if width <= 0 or height <= 0:
@@ -131,7 +137,7 @@ def render_bars(
             if char == " ":
                 row_text.append(" " * CAVA_BAR_WIDTH)
             else:
-                color = gradient_color(color_t, accent)
+                color = gradient_color(color_t, accent, background)
                 row_text.append(
                     char * CAVA_BAR_WIDTH, style=f"bold {color}"
                 )
@@ -249,13 +255,17 @@ class CavaView(Static):
         self.stream = CavaStream()
         self.stream.on_frame = self._on_frame
         self.accent: str | None = None
+        self.background: str | None = None
         self._active = False
         self._sync_task: asyncio.Task | None = None
         self._listeners: list[Callable[[list[float]], None]] = []
 
-    def set_accent(self, accent: str | None) -> None:
-        """Меняет цвет вершины градиента (пользовательский акцент)."""
+    def set_palette(
+        self, accent: str | None, background: str | None
+    ) -> None:
+        """Задаёт цвет фона (низ градиента) и акцент (середина и верх)."""
         self.accent = accent
+        self.background = background
         self.refresh()
 
     def add_listener(self, callback: Callable[[list[float]], None]) -> None:
@@ -302,4 +312,10 @@ class CavaView(Static):
             return Text("")
         if not enabled():
             return Text("")
-        return render_bars(self.stream.bars, width, height, accent=self.accent)
+        return render_bars(
+            self.stream.bars,
+            width,
+            height,
+            accent=self.accent,
+            background=self.background,
+        )

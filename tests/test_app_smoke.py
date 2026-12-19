@@ -1005,24 +1005,30 @@ async def test_frame_canvas_shrinks_wide_threshold(tmp_path: Path):
 # --- Настройки, тема, футер и keys.toml ------------------------------------
 
 
-async def test_frame_gradient_uses_custom_accent(tmp_path: Path):
+async def test_frame_gradient_uses_custom_accent_and_background(tmp_path: Path):
     app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
     async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause()
         app.app_config.accent = "#ff00aa"
+        app.app_config.background = "#102030"
         app._refresh_theme()
         await pilot.pause()
         for part in app.query(FramePart):
             assert part._accent == "#ff00aa"
+            assert part._background == "#102030"
+        cava = app.query_one(CavaView)
+        assert cava.accent == "#ff00aa"
+        assert cava.background == "#102030"
         await pilot.press("2")
         await pilot.pause()
         top = app.query_one("#frame-top")
         app._on_cava_frame([1.0] * 64)
         bright = top.render()
         app._on_cava_frame([0.0] * 64)
-        dark = top.render()
+        silent = top.render()
         assert any("#ff00aa" in str(span.style) for span in bright.spans)
-        assert all("#000000" in str(span.style) for span in dark.spans)
+        assert all("#102030" in str(span.style) for span in silent.spans)
+        assert not any("#000000" in str(span.style) for span in silent.spans)
         assert not any("#ffffff" in str(span.style) for span in bright.spans)
 
 
@@ -1195,12 +1201,27 @@ async def test_settings_light_background_adapts_ui(tmp_path: Path):
         assert "#ffffff" not in wide_styles
         assert palette.accent_text in wide_styles
 
-        # Cava по-прежнему использует сам акцент, не затемнённый вариант.
+        # Cava по-прежнему использует сам акцент, не затемнённый вариант,
+        # а градиент идёт от цвета фона (белого) к акценту.
         cava = app.query_one(CavaView)
         assert cava.accent == "#b4dd1e"
+        assert cava.background == "#ffffff"
         cava.stream.bars = [1.0] * 64
-        rendered = render_bars(cava.stream.bars, 40, 6, accent=cava.accent)
-        assert any("#b4dd1e" in str(span.style) for span in rendered.spans)
+        rendered = render_bars(
+            cava.stream.bars,
+            40,
+            6,
+            accent=cava.accent,
+            background=cava.background,
+        )
+        styles = " ".join(str(span.style) for span in rendered.spans)
+        assert "#b4dd1e" in styles
+        # Нижний ряд — смесь белого фона с акцентом, а не чёрный.
+        bottom_mix = mix_color("#ffffff", "#b4dd1e", 1 / 6)
+        assert bottom_mix in styles
+        for part in app.query(FramePart):
+            assert part._accent == "#b4dd1e"
+            assert part._background == "#ffffff"
 
         # Лирика ниже текущей затухает к светлому фону, а не к чёрному.
         app._set_lyrics_state(
