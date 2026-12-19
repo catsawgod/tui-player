@@ -444,7 +444,7 @@ player                      # твоя обычная папка с музыко
 |---|---|
 | <img src="docs/screenshots/compact-cover.png" alt="Компактная раскладка с обложкой" width="360"> | <img src="docs/screenshots/compact-lyrics.png" alt="Компактная раскладка с лирикой" width="360"> |
 
-## В общем, полезно знать
+## Техническая инфа
 
 - 🐧 **Поддерживается Linux x86_64.** Готовые сборки работают на Ubuntu 22.04+,
   Debian 12+, Fedora, Arch Linux и других современных дистрибутивах.
