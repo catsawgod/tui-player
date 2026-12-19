@@ -4,81 +4,69 @@
 
 <h1 align="center">
   <a href="https://github.com/catsawgod/tui-player/releases/latest">
-    ⬇️ Download TUI Music for Linux ⬇️
+    Download TUI Music
   </a>
 </h1>
 
 <p align="center">
-  <b>Free & open source music player that lives right in your terminal.</b><br>
-  Standalone archive · <code>.deb</code> · <code>.rpm</code> · AUR · GPL-3.0
+  <b>A cute music player that lives right in your terminal.</b><br>
+  Standalone · <code>.deb</code> · <code>.rpm</code> · AUR
 </p>
 
-A tiny, beautiful music player for your terminal: album art, big track title,
-progress bar, synced lyrics and an optional visualizer — nothing extra.
-No browser, no account, no ads.
+A simple music player for your terminal: HD album art, on-screen controls and customizable keybinds, auto synced lyrics.
 
 <p align="center">
   <img src="docs/screenshots/wide-lyrics.png" alt="TUI Music wide layout with album art and synced lyrics" width="820">
 </p>
 
-## ✨ Why you'll like it
+## Main features
 
-- 🎵 **Just plays your music.** Point it at a folder or a file and enjoy.
+- 🎵 **Simplicity** Point it at a folder or a file and enjoy.
   Playback, pause, seeking and next/previous all work with the mouse or keyboard.
-- 🖼️ **Album art for free.** Cover images stored inside MP3, FLAC, M4A, OGG and
-  Opus files are found and shown automatically.
-- 🎤 **Synced lyrics on their own.** The player searches for timed lyrics
+- 🖼️ **HD Album art** Cover images stored inside MP3, FLAC, M4A, OGG and
+  Opus files are found and shown automatically right in the terminal.
+- 🎤 **Synced lyrics on their own** The player searches for timed lyrics
   automatically, highlights the current line and smoothly fades the rest.
   Already have a `.lrc` file next to your track? It uses that first.
-- 🪟 **Wide and compact layouts.**
+- 🪟 **Wide and compact layouts**
   - **Wide:** cover and metadata on the left, lyrics or visualizer on the right.
   - **Compact:** cover (or lyrics) centered, perfect for small windows.
   - Just resize the terminal — the player switches automatically. Press `1`
     in compact mode to flip between the cover screen and the lyrics screen.
-- 📊 **Music visualizer.** In the wide layout, press `1` to switch the right
+- 📊 **Built-in visualizer** In the wide layout, press `1` to switch the right
   side between synced lyrics and the `cava` visualizer. If no lyrics are found,
   the visualizer appears there by itself.
-- ✨ **Optional glowing frame.** Press `2` to turn on a decorative frame around
+- ✨ **Glowing frame** Press `2` to turn on a decorative frame around
   the window that pulses with the music. **It is off by default and can be
   turned off at any time** — press `2` again to hide it.
   *(The screenshots on this page show the frame enabled.)*
-- 🎨 **Your colors.** Change the accent and background colors right in the
+- 🎨 **Your colors** Change the accent and background colors right in the
   settings menu. The interface automatically adapts to light and dark
-  backgrounds, and you can toggle a hint footer.
-- ⌨️ **Make it yours.** Every hotkey can be remapped in a simple config file,
-  and there's a handy settings menu (`s` or the `⚙` button).
+  backgrounds, and you can toggle a hint footer if ur *that* person.
+- ⌨️ **Hotkeys how you want them** Every hotkey can be remapped in a simple config file,
+  and there's a cute lil settings menu (press `s` or click the `⚙` button on top of the window).
 
 ## 🚀 Install
 
 Open the **[latest release](https://github.com/catsawgod/tui-player/releases/latest)**
-and pick the package for your system. Everything needed to run the player is
-already bundled — **you don't need Python, ffmpeg or any extra tools.**
+and pick the package for your system. **Everything needed to run the player is
+already bundled.**
 
 ### Debian / Ubuntu / Mint
 
-Download the `.deb` file, then run:
+Download the `.deb` file, then install it
 
-```bash
-sudo apt install ./tui-player_*_amd64.deb
-```
+### Fedora/RHEL/OpenSUSE
 
-### Fedora / RPM-based systems
-
-Download the `.rpm` file, then run:
-
-```bash
-sudo dnf install ./tui-player-*.x86_64.rpm
-```
+Download the `.rpm` file, then install it
 
 ### Arch Linux (AUR)
 
 ```bash
 yay -S tui-player-bin
-# or
-paru -S tui-player-bin
 ```
 
-### Any Linux — standalone archive
+### Any Distro — standalone archive
 
 Download the `tar.gz`, unpack it and run the installer:
 
