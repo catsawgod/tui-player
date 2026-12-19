@@ -5,18 +5,18 @@ from __future__ import annotations
 from rich.text import Text
 from textual.widgets import Static
 
-from .themes import mix_color
+from .themes import LIME, mix_color
 
 # Крупный гармоничный узор: цветок, звёздочка, точка — и так по кругу.
 FRAME_PATTERN = "✿·✦·❀·★·❁·✧·✺·❋·"
 FRAME_DIM = "#000000"
-FRAME_BRIGHT = "#ffffff"
+FRAME_BRIGHT = LIME
 
 
-def frame_color(level: float) -> str:
-    """Чёрно-белая градация: приглушённый серый в тишине → белый на пике."""
+def frame_color(level: float, accent: str | None = None) -> str:
+    """Градация от чистого чёрного в тишине → акцент на пике."""
     t = max(0.0, min(1.0, float(level)))
-    return mix_color(FRAME_DIM, FRAME_BRIGHT, t)
+    return mix_color(FRAME_DIM, accent or FRAME_BRIGHT, t)
 
 
 def frame_char(position: int) -> str:
@@ -31,6 +31,7 @@ def render_frame_part(
     reverse: bool = False,
     levels: list[float] | None = None,
     vertical: bool = False,
+    accent: str | None = None,
 ) -> Text:
     """Рисует сторону рамки; позиции идут по периметру по часовой стрелке."""
     text = Text()
@@ -49,7 +50,7 @@ def render_frame_part(
             level = levels[min(len(levels) - 1, band)]
         else:
             level = 0.0
-        text.append(frame_char(position), style=f"bold {frame_color(level)}")
+        text.append(frame_char(position), style=f"bold {frame_color(level, accent)}")
     return text
 
 
@@ -64,6 +65,7 @@ class FramePart(Static):
         self._total = 1
         self._reverse = False
         self._levels: list[float] = []
+        self._accent: str | None = None
 
     def configure(
         self, *, offset: int, total: int, reverse: bool = False
@@ -71,6 +73,10 @@ class FramePart(Static):
         self._offset = offset
         self._total = max(1, total)
         self._reverse = reverse
+        self.refresh()
+
+    def set_accent(self, accent: str | None) -> None:
+        self._accent = accent
         self.refresh()
 
     def set_levels(self, levels: list[float]) -> None:
@@ -87,4 +93,5 @@ class FramePart(Static):
             reverse=self._reverse,
             levels=self._levels,
             vertical=self.vertical,
+            accent=self._accent,
         )

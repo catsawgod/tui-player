@@ -9,6 +9,10 @@ def _rgb(color: str) -> tuple[int, int, int]:
     return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
 
 
+def _brightness(color: str) -> int:
+    return sum(_rgb(color))
+
+
 def test_frame_pattern_is_large_and_decorative():
     assert "✿" in frame.FRAME_PATTERN
     assert "★" in frame.FRAME_PATTERN
@@ -18,14 +22,24 @@ def test_frame_pattern_is_large_and_decorative():
     assert len(set(frame.FRAME_PATTERN)) >= 6
 
 
-def test_frame_gradient_is_black_and_white():
+def test_frame_gradient_is_black_to_accent():
+    assert frame.FRAME_DIM == "#000000"
     assert frame.frame_color(0.0) == frame.FRAME_DIM
-    assert frame.frame_color(1.0) == frame.FRAME_BRIGHT
-    for t in (0.0, 0.25, 0.5, 0.75, 1.0, -1.0, 2.0):
-        color = frame.frame_color(t)
-        r, g, b = _rgb(color)
-        assert r == g == b
-        assert color != LIME
+    assert frame.frame_color(1.0) == frame.FRAME_BRIGHT == LIME
+    for t in (-1.0, 0.0):
+        assert frame.frame_color(t) == "#000000"
+    for t in (1.0, 2.0):
+        assert frame.frame_color(t) == LIME
+    dark = frame.frame_color(0.25)
+    bright = frame.frame_color(0.75)
+    assert dark != bright
+    assert _brightness(bright) > _brightness(dark)
+    # Пользовательский акцент заменяет верхний цвет градиента.
+    custom = "#ff00aa"
+    assert frame.frame_color(1.0, custom) == custom
+    assert frame.frame_color(0.0, custom) == "#000000"
+    assert frame.frame_color(0.5, custom) == frame.frame_color(0.5, custom)
+    assert frame.frame_color(0.5, custom) != frame.frame_color(0.5)
 
 
 def test_frame_part_renders_pattern_and_reacts_to_sound():

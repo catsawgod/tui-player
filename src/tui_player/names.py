@@ -13,7 +13,14 @@ SEPARATOR = " - "
 ELLIPSIS = "…"
 
 
-def names_text(track: str, artist: str, width: int) -> Text:
+def names_text(
+    track: str,
+    artist: str,
+    width: int,
+    *,
+    track_color: str = TRACK_COLOR,
+    artist_color: str = ARTIST_COLOR,
+) -> Text:
     """Одна строка «ТРЕК - ИСПОЛНИТЕЛЬ», обрезанная по ширине."""
     if width <= 0:
         return Text("")
@@ -34,9 +41,9 @@ def names_text(track: str, artist: str, width: int) -> Text:
     text = Text()
     if artist and SEPARATOR in label:
         before, _, after = label.partition(SEPARATOR)
-        text.append(before, style=f"bold {TRACK_COLOR}")
-        text.append(SEPARATOR, style=f"bold {ARTIST_COLOR}")
-        text.append(after, style=f"bold {ARTIST_COLOR}")
+        text.append(before, style=f"bold {track_color}")
+        text.append(SEPARATOR, style=f"bold {artist_color}")
+        text.append(after, style=f"bold {artist_color}")
     else:
-        text.append(label, style=f"bold {TRACK_COLOR}")
+        text.append(label, style=f"bold {track_color}")
     return text

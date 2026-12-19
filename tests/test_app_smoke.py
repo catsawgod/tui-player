@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 from rich.text import Text
 
+from textual.widgets import Footer, Input, Static, Switch
+from textual.widgets._footer import FooterKey
+
+from tui_player import config as app_config
 from tui_player.app import (
+    GEAR_ICON,
     LYRICS_SEARCHING,
     PAUSE_ICON,
     PLAY_ICON,
@@ -14,15 +19,23 @@ from tui_player.app import (
     NamesArt,
     PlayerApp,
     ProgressLine,
+    SettingsScreen,
     WideProgress,
     format_time,
     is_wide_layout,
     metadata_entries,
 )
-from tui_player.cava import CavaView
+from tui_player.cava import CavaView, render_bars
+from tui_player.frame import FramePart
 from tui_player.library import Track
 from tui_player.lyrics import LyricLine
-from tui_player.themes import LIME
+from tui_player.themes import (
+    DEFAULT_PALETTE,
+    LIME,
+    build_palette,
+    contrast_ratio,
+    mix_color,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -128,6 +141,7 @@ async def test_vertical_layout_order(tmp_path: Path):
         await pilot.pause()
         main = app.query_one("#standard-view")
         assert [child.id for child in main.children] == [
+            "standard-top",
             "cover-row",
             "names",
             "album",
@@ -425,6 +439,7 @@ async def test_wide_layout_structure(tmp_path: Path):
             "wide-elapsed",
             "wide-progress",
             "wide-total",
+            "wide-btn-settings",
         ]
 
         body = app.query_one("#wide-body")
@@ -952,13 +967,13 @@ async def test_frame_toggle_with_key_2_and_border_geometry(tmp_path: Path):
         assert all(char in "✿·✦·❀·★·❁·✧·✺·❋·" for char in pattern)
         assert any(char in pattern for char in "✿❀❁★")
 
-        # Звук меняет яркость рамки в чёрно-белой градации.
+        # Звук ведёт рамку от чистого чёрного к акценту.
         app._on_cava_frame([0.0] * 64)
         dark = top.render()
         app._on_cava_frame([1.0] * 64)
         bright = top.render()
         assert any("#000000" in str(span.style) for span in dark.spans)
-        assert any("#ffffff" in str(span.style) for span in bright.spans)
+        assert any(LIME in str(span.style) for span in bright.spans)
 
         await pilot.press("2")
         await pilot.pause()
@@ -985,3 +1000,424 @@ async def test_frame_canvas_shrinks_wide_threshold(tmp_path: Path):
         await pilot.press("2")
         await pilot.pause()
         assert app._wide_mode is True
+
+
+# --- Настройки, тема, футер и keys.toml ------------------------------------
+
+
+async def test_frame_gradient_uses_custom_accent(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        app.app_config.accent = "#ff00aa"
+        app._refresh_theme()
+        await pilot.pause()
+        for part in app.query(FramePart):
+            assert part._accent == "#ff00aa"
+        await pilot.press("2")
+        await pilot.pause()
+        top = app.query_one("#frame-top")
+        app._on_cava_frame([1.0] * 64)
+        bright = top.render()
+        app._on_cava_frame([0.0] * 64)
+        dark = top.render()
+        assert any("#ff00aa" in str(span.style) for span in bright.spans)
+        assert all("#000000" in str(span.style) for span in dark.spans)
+        assert not any("#ffffff" in str(span.style) for span in bright.spans)
+
+
+async def test_gear_in_both_layouts_opens_settings(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        gear = app.query_one("#btn-settings")
+        assert gear.render().plain == GEAR_ICON
+        assert app.query_one("#standard-top").region.y <= gear.region.y
+        assert gear.region.right <= 90
+        assert app.query_one("#wide-btn-settings").render().plain == GEAR_ICON
+
+        await pilot.click("#btn-settings")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, SettingsScreen)
+
+        # В широкой раскладке шестерёнка стоит последней в строке с временем.
+        await pilot.resize_terminal(140, 40)
+        await pilot.pause()
+        top = app.query_one("#wide-top")
+        gear_wide = app.query_one("#wide-btn-settings")
+        assert top.children[-1] is gear_wide
+        assert gear_wide.region.right <= 140
+        await pilot.click("#wide-btn-settings")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+
+        await pilot.press("s")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsScreen)
+
+
+async def test_default_time_white_and_gear_grey(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        progress = app.query_one(ProgressLine).render()
+        left = _style_at(progress, "00:00")
+        assert "#ffffff" in left
+        assert progress.plain.count("00:") == 2
+        assert "#ffffff" in _style_at(progress, "00:10")
+        gear = app.query_one("#btn-settings")
+        assert gear.render().plain == GEAR_ICON
+        gear_color = str(gear.styles.color).lower()
+        assert "143" in gear_color  # приглушённо-серый #8f8f8f, не белый/акцент
+
+        await pilot.resize_terminal(140, 40)
+        await pilot.pause()
+        app._sync_playback_views(5.0, 10.0)
+        wide = app.query_one(WideProgress).render()
+        wide_styles = " ".join(str(span.style) for span in wide.spans)
+        assert "#ffffff" in wide_styles  # пройденная часть белая
+        assert "#b4dd1e" in wide_styles  # бегунок лаймовый
+        wide_gear = app.query_one("#wide-btn-settings")
+        wide_gear_color = str(wide_gear.styles.color).lower()
+        assert "143" in wide_gear_color
+
+
+async def test_settings_apply_custom_accent_everywhere(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        accent = app.screen.query_one("#settings-accent", Input)
+        background = app.screen.query_one("#settings-background", Input)
+        assert accent.value == "#b4dd1e"
+        assert background.value == "#000000"
+        accent.value = "#FF00AA"
+        background.value = "#000000"
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+
+        assert app.app_config.accent == "#ff00aa"
+        assert app.palette.accent == "#ff00aa"
+        assert app.palette.accent_text == "#ff00aa"
+        theme = app.current_theme
+        assert theme.name == "bratty"
+        assert theme.background == "#000000"
+        variables = app.get_css_variables()
+        assert variables["player-accent"].lower() == "#ff00aa"
+        assert variables["player-accent-raw"].lower() == "#ff00aa"
+
+        saved = app_config.config_path().read_text(encoding="utf-8")
+        assert 'accent = "#ff00aa"' in saved
+        assert 'background = "#000000"' in saved
+
+        # Cava получает новый акцент и рисует им вершину градиента.
+        cava = app.query_one(CavaView)
+        assert cava.accent == "#ff00aa"
+        cava.stream.bars = [1.0] * 64
+        rendered = render_bars(cava.stream.bars, 40, 6, accent=cava.accent)
+        styles = " ".join(str(span.style) for span in rendered.spans)
+        assert "#ff00aa" in styles
+        assert LIME not in styles
+
+        # Полоса прогресса и её бегунок тоже используют акцент.
+        rendered = app.query_one(WideProgress).render()
+        styles = " ".join(str(span.style) for span in rendered.spans)
+        assert "#ff00aa" in styles
+
+        # Рамка вокруг окна красится в тот же акцент.
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("2")
+        await pilot.pause()
+        app._on_cava_frame([1.0] * 64)
+        top = app.query_one("#frame-top")
+        assert any("#ff00aa" in str(span.style) for span in top.render().spans)
+
+        # Текущая строка лирики тоже акцентная.
+        app._set_lyrics_state(
+            [LyricLine(0.0, "ONE"), LyricLine(1.0, "TWO")], ""
+        )
+        await pilot.pause()
+        view = app.query_one("#wide-lyrics", LyricsView)
+        view.set_position(1.5)
+        rendered = view.render()
+        assert "#ff00aa" in _style_at(rendered, "TWO")
+        assert LIME not in _style_at(rendered, "TWO")
+
+
+async def test_settings_light_background_adapts_ui(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        app.screen.query_one("#settings-accent", Input).value = "#b4dd1e"
+        app.screen.query_one("#settings-background", Input).value = "#ffffff"
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+
+        palette = app.palette
+        assert palette == build_palette("#b4dd1e", "#ffffff")
+        assert palette.dark is False
+        assert palette.foreground == "#000000"
+        assert app.current_theme.dark is False
+        assert app.has_class("-light-mode")
+        assert palette.accent == "#b4dd1e"  # cava/рамка остаются акцентными
+        assert palette.accent_text != "#b4dd1e"
+        assert contrast_ratio(palette.accent_text, "#ffffff") >= 4.5
+        variables = app.get_css_variables()
+        assert variables["player-bg"].lower() == "#ffffff"
+        assert variables["player-fg"].lower() == "#000000"
+        assert variables["player-accent"].lower() == palette.accent_text
+
+        # Метаданные переходят на тёмные подписи и читаемый серый.
+        meta = app.query_one(MetadataView).render()
+        assert "#000000" in _style_at(meta, "Song:")
+        assert "#ffffff" not in _style_at(meta, "Song:")
+        value_style = _style_at(meta, "First")
+        assert "#000000" not in value_style
+        assert "#ffffff" not in value_style
+        assert contrast_ratio(palette.muted, "#ffffff") >= 4.5
+
+        # Широкая полоса: заполнение тёмное, бегунок — контрастный акцент.
+        app._sync_playback_views(5.0, 10.0)
+        wide = app.query_one(WideProgress).render()
+        wide_styles = " ".join(str(span.style) for span in wide.spans)
+        assert "#000000" in wide_styles
+        assert "#ffffff" not in wide_styles
+        assert palette.accent_text in wide_styles
+
+        # Cava по-прежнему использует сам акцент, не затемнённый вариант.
+        cava = app.query_one(CavaView)
+        assert cava.accent == "#b4dd1e"
+        cava.stream.bars = [1.0] * 64
+        rendered = render_bars(cava.stream.bars, 40, 6, accent=cava.accent)
+        assert any("#b4dd1e" in str(span.style) for span in rendered.spans)
+
+        # Лирика ниже текущей затухает к светлому фону, а не к чёрному.
+        app._set_lyrics_state(
+            [
+                LyricLine(0.0, "ONE"),
+                LyricLine(1.0, "TWO"),
+                LyricLine(2.0, "THREE"),
+            ],
+            "",
+        )
+        await pilot.pause()
+        view = app.query_one("#wide-lyrics", LyricsView)
+        view.set_position(0.5)
+        rendered = view.render()
+        third_style = _style_at(rendered, "THREE")
+        color = next(part for part in third_style.split() if part.startswith("#"))
+        brightness = sum(int(color[i : i + 2], 16) for i in (1, 3, 5))
+        muted_brightness = sum(
+            int(palette.muted[i : i + 2], 16) for i in (1, 3, 5)
+        )
+        assert muted_brightness < brightness < 3 * 255  # светлее muted, но не белый
+        # Текущая строка — затемнённый акцент, а не нечитаемый лайм.
+        assert palette.accent_text in _style_at(rendered, "ONE")
+
+        # В обычной раскладке имена и время тоже тёмные на белом.
+        await pilot.resize_terminal(90, 40)
+        await pilot.pause()
+        names = app.query_one(NamesArt).render()
+        track_style = _style_at(names, "FIRST")
+        assert "#000000" in track_style
+        assert "#ffffff" not in track_style
+        progress = app.query_one(ProgressLine).render()
+        assert "#000000" in _style_at(progress, "00:00")
+        assert "#ffffff" not in _style_at(progress, "00:00")
+        assert "#000000" in _style_at(progress, "00:10")
+
+
+async def test_settings_invalid_color_not_applied(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        app.screen.query_one("#settings-accent", Input).value = "red"
+        app.screen.query_one("#settings-background", Input).value = "#000000"
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+
+        assert isinstance(app.screen, SettingsScreen)
+        assert app.palette == DEFAULT_PALETTE
+        assert app.app_config.accent == "#b4dd1e"
+        status = app.screen.query_one("#settings-status", Static)
+        assert "invalid" in str(status.render()).lower()
+        assert status.has_class("-error")
+        assert not app_config.config_path().exists()
+
+
+async def test_footer_toggle_is_saved_and_restored(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        footer = app.query_one("#footer", Footer)
+        assert footer.display is False
+        assert app.app_config.footer is False
+
+        await pilot.press("s")
+        await pilot.pause()
+        switch = app.screen.query_one("#settings-footer", Switch)
+        assert switch.value is False
+        switch.toggle()
+        await pilot.pause()
+        assert switch.value is True
+        assert footer.display is True
+        assert app.app_config.footer is True
+        assert footer.region.bottom == 40
+        assert app.query_one("#main").region.bottom <= footer.region.y
+        saved = app_config.config_path().read_text(encoding="utf-8")
+        assert "footer = true" in saved
+
+        # Футер показывает пользовательские биндинги и не ломает раскладку.
+        keys_text = '[keys]\nnext_track = "j"\n'
+        app_config.keys_path().write_text(keys_text, encoding="utf-8")
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+        labels = [
+            key.key_display for key in footer.query(FooterKey)
+        ]
+        assert "j" in labels
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("j")
+        await pilot.pause()
+        assert app.index == 1
+
+        switch = app.screen.query_one("#settings-footer", Switch) if isinstance(
+            app.screen, SettingsScreen
+        ) else None
+        # Выключаем футер и проверяем, что он исчез и сохранился выключенным.
+        await pilot.press("s")
+        await pilot.pause()
+        switch = app.screen.query_one("#settings-footer", Switch)
+        switch.toggle()
+        await pilot.pause()
+        assert footer.display is False
+        assert "footer = false" in app_config.config_path().read_text(
+            encoding="utf-8"
+        )
+
+    # Следующий запуск читает config.toml и снова включает футер.
+    saved_cfg = app_config.AppConfig(
+        accent="#b4dd1e", background="#000000", footer=True
+    )
+    app_config.save_config(saved_cfg)
+    app2 = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app2.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        assert app2.app_config.footer is True
+        assert app2.query_one("#footer", Footer).display is True
+
+
+async def test_apply_reloads_keys_and_footer_from_disk(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+
+        # Внешний редактор поменял footer в config.toml, пока окно открыто.
+        app_config.save_config(
+            app_config.AppConfig(accent="#123456", background="#000000", footer=True)
+        )
+        # А keys.toml переназначил next_track на j.
+        app_config.keys_path().write_text(
+            '[keys]\nnext_track = "j"\n', encoding="utf-8"
+        )
+
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+        assert app.app_config.footer is True
+        assert app.query_one("#footer", Footer).display is True
+        assert app.screen.query_one("#settings-footer", Switch).value is True
+        # Цвета из полей окна сохранились поверх старого accent в файле.
+        assert app.app_config.accent == "#b4dd1e"
+        assert 'accent = "#b4dd1e"' in app_config.config_path().read_text(
+            encoding="utf-8"
+        )
+
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("j")
+        await pilot.pause()
+        assert app.index == 1
+        # Старая клавиша n больше не привязана к next_track.
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.index == 1
+
+
+async def test_invalid_keys_report_but_apply_still_works(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        app_config.keys_path().write_text("[keys\nbroken = ", encoding="utf-8")
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsScreen)
+        status = app.screen.query_one("#settings-status", Static)
+        assert "keys.toml" in str(status.render())
+        # Битый файл не перезаписан, биндинги остались рабочими.
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.index == 1
+
+
+async def test_open_keys_toml_uses_system_xdg_open(tmp_path: Path, monkeypatch):
+    called: list[tuple[list[str], dict]] = []
+
+    def fake_popen(args, **kwargs):
+        called.append((list(args), kwargs))
+        return object()
+
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        monkeypatch.setattr(
+            "tui_player.app.shutil.which", lambda name: "/usr/bin/xdg-open"
+        )
+        monkeypatch.setattr("tui_player.app.subprocess.Popen", fake_popen)
+        await pilot.press("s")
+        await pilot.pause()
+        await pilot.click("#settings-open-keys")
+        await pilot.pause()
+
+        assert called
+        args, kwargs = called[-1]
+        assert args == ["/usr/bin/xdg-open", str(app_config.keys_path())]
+        assert kwargs.get("start_new_session") is True
+        assert app_config.keys_path().exists()
+        status = str(app.screen.query_one("#settings-status", Static).render())
+        assert "keys.toml" in status
+
+
+async def test_open_keys_without_xdg_open_reports_error(tmp_path: Path, monkeypatch):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        monkeypatch.setattr("tui_player.app.shutil.which", lambda name: None)
+        await pilot.press("s")
+        await pilot.pause()
+        await pilot.click("#settings-open-keys")
+        await pilot.pause()
+        status = app.screen.query_one("#settings-status", Static)
+        assert "xdg-open" in str(status.render())
+        assert status.has_class("-error")

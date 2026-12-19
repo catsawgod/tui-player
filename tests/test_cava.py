@@ -127,3 +127,19 @@ def test_render_bars_survives_tiny_and_wide_widths():
         lines = cava.render_bars([1.0] * cava.CAVA_BARS, width, 3).plain.splitlines()
         assert len(lines) == 3
         assert all(len(line) == width for line in lines)
+
+
+def test_gradient_and_bars_use_custom_accent():
+    custom = "#ff00aa"
+    assert cava.gradient_color(0.0, custom) == "#000000"
+    assert cava.gradient_color(0.5, custom) == custom
+    assert cava.gradient_color(1.0, custom) == custom
+
+    rendered = cava.render_bars([1.0] * cava.CAVA_BARS, 23, 7, accent=custom)
+    lines = rendered.plain.splitlines()
+    top_style = _style_at_line(rendered, lines, 0)
+    bottom_style = _style_at_line(rendered, lines, -1)
+    assert custom in top_style
+    assert LIME not in top_style
+    assert "#000000" not in top_style or _style_color(top_style) != "#000000"
+    assert _style_color(bottom_style) != custom

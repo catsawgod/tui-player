@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
+import subprocess
 import textwrap
 from bisect import bisect_right
 
@@ -10,18 +12,25 @@ from rich.align import Align
 from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingsMap
 from textual.containers import Center, Horizontal, Vertical
-from textual.screen import Screen
-from textual.widgets import Static
+from textual.screen import ModalScreen, Screen
+from textual.widgets import Button, Footer, Input, Static, Switch
 
-from . import artwork, lyrics, names
+from . import artwork, config as app_config, lyrics, names
 from .cava import CavaView
 from .frame import FramePart
 from .library import Track
 from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
-from .themes import BRATTY, LIME, mix_color
+from .themes import (
+    DEFAULT_PALETTE,
+    Palette,
+    build_palette,
+    build_theme,
+    mix_color,
+    normalize_color,
+)
 
 try:  # настоящие пиксели через TGP/Sixel в поддерживаемых терминалах
     from textual_image.widget import Image as _CoverImage
@@ -34,22 +43,18 @@ except Exception:  # pragma: no cover - зависит от окружения
 BAR_FULL = "━"
 BAR_EMPTY = "─"
 BAR_KNOB = "●"
-BAR_DIM = "#3a3a3a"
-
 # Обложка занимает заметную часть высоты, но оставляет место тексту.
 COVER_MAX_HEIGHT = 26
 COVER_MAX_HEIGHT_WIDE = 34
-# Отступы, альбом, прогресс и кнопки — всё, кроме обложки и имён.
-CHROME_ROWS = 10
+# Отступы, верхняя строка с шестерёнкой, альбом, прогресс и кнопки —
+# всё, кроме обложки и имён.
+CHROME_ROWS = 11
 
 # Широкая раскладка включается только когда обеим колонкам хватает места.
 WIDE_MIN_WIDTH = 100
 WIDE_MIN_HEIGHT = 20
 WIDE_MIN_ASPECT = 1.5
 WIDE_LEFT_SHARE = 0.45
-
-META_DIM = "#6e6e6e"
-WHITE = "#ffffff"
 
 LYRICS_SEARCHING = "Searching lyrics…"
 LYRICS_NONE = "No synced lyrics"
@@ -60,6 +65,41 @@ LYRICS_HINT = "L — search again"
 PREV_RESTART_SECONDS = 3.0
 PLAY_ICON = "▶"
 PAUSE_ICON = "⏸"
+GEAR_ICON = "⚙"
+
+# Порядок и подписи действий: из них строятся биндинги и футер.
+BINDING_SPECS: list[tuple[str, str]] = [
+    ("toggle_pause", "Play/Pause"),
+    ("seek_back", "-5s"),
+    ("seek_forward", "+5s"),
+    ("seek_back_long", "-30s"),
+    ("seek_forward_long", "+30s"),
+    ("next_track", "Next"),
+    ("prev_track", "Prev"),
+    ("toggle_lyrics", "Lyrics"),
+    ("toggle_frame", "Frame"),
+    ("refresh_lyrics", "Reload lyrics"),
+    ("open_settings", "Settings"),
+    ("quit", "Quit"),
+]
+
+
+def build_bindings(keys: dict[str, str]) -> BindingsMap:
+    """Собирает карту биндингов Textual из action → key."""
+    return BindingsMap(
+        [
+            Binding(keys[action], action, description)
+            for action, description in BINDING_SPECS
+        ]
+    )
+
+
+def widget_palette(widget: Static) -> Palette:
+    """Текущая палитра приложения (или палитра по умолчанию вне приложения)."""
+    try:
+        return widget.app.palette
+    except Exception:
+        return DEFAULT_PALETTE
 
 
 def is_wide_layout(width: int, height: int) -> bool:
@@ -132,7 +172,14 @@ class NamesArt(Static):
     def render(self) -> Text:
         if self.size.width <= 0:
             return Text("")
-        return names.names_text(self.track, self.artist, self.size.width)
+        palette = widget_palette(self)
+        return names.names_text(
+            self.track,
+            self.artist,
+            self.size.width,
+            track_color=palette.foreground,
+            artist_color=palette.muted,
+        )
 
 
 class LyricsView(Static):
@@ -190,10 +237,10 @@ class LyricsView(Static):
             return text
         return "…" if width == 1 else text[: width - 1] + "…"
 
-    def _fade_color(self, row: int, height: int) -> str:
-        """Строки ниже текущей темнеют к низу панели и сливаются с фоном."""
+    def _fade_color(self, row: int, height: int, palette: Palette) -> str:
+        """Строки ниже текущей затухают к низу панели и сливаются с фоном."""
         t = max(0.0, min(1.0, (row - 1) / max(1, height - 2)))
-        return mix_color(names.ARTIST_COLOR, "#000000", t)
+        return mix_color(palette.muted, palette.background, t)
 
     def render(self) -> Text | Align:
         width, height = self.size.width, self.size.height
@@ -206,9 +253,14 @@ class LyricsView(Static):
             message = self._status
             if self._status == LYRICS_NONE:
                 message = f"{LYRICS_NONE}\n{LYRICS_HINT}"
+            palette = widget_palette(self)
             if self._align == "right":
-                return Align.right(Text(message, style="dim"), vertical="middle")
-            return Align.center(Text(message, style="dim"), vertical="middle")
+                return Align.right(
+                    Text(message, style=palette.muted), vertical="middle"
+                )
+            return Align.center(
+                Text(message, style=palette.muted), vertical="middle"
+            )
 
         # Верхнее выравнивание: строка 1 — предыдущая, строка 2 — текущая.
         entries: list[tuple[str, str]] = []
@@ -234,6 +286,7 @@ class LyricsView(Static):
                 entries.append(("next", part))
 
         entries = entries[:height]
+        palette = widget_palette(self)
         text = Text()
         for row, (kind, content) in enumerate(entries):
             if row:
@@ -245,13 +298,13 @@ class LyricsView(Static):
                 if padding:
                     text.append(" " * padding)
             if kind == "current":
-                style = f"bold {LIME}"
+                style = f"bold {palette.accent_text}"
             elif kind == "previous":
-                style = names.ARTIST_COLOR
+                style = palette.muted
             elif kind == "blank":
                 style = ""
             else:
-                style = self._fade_color(row, height)
+                style = self._fade_color(row, height, palette)
             text.append(content, style=style)
         return text
 
@@ -306,14 +359,15 @@ class MetadataView(Static):
         width = self.size.width
         if width <= 0:
             return Text("")
+        palette = widget_palette(self)
         text = Text()
         for index, (prefix, value) in enumerate(
             metadata_entries(self.title, self.artist, self.album, width)
         ):
             if index:
                 text.append("\n")
-            text.append(prefix, style=f"bold {WHITE}")
-            text.append(value, style=names.ARTIST_COLOR)
+            text.append(prefix, style=f"bold {palette.foreground}")
+            text.append(value, style=palette.muted)
         return text
 
 
@@ -336,10 +390,14 @@ class WideProgress(Static):
             return Text("")
         ratio = 0.0 if self.duration <= 0 else min(1.0, self.position / self.duration)
         filled = min(int(ratio * width), max(0, width - 1))
+        palette = widget_palette(self)
         text = Text()
-        text.append(BAR_FULL * filled, style=f"bold {WHITE}")
-        text.append(BAR_KNOB, style=f"bold {LIME}")
-        text.append(BAR_EMPTY * max(0, width - filled - 1), style=BAR_DIM)
+        text.append(BAR_FULL * filled, style=f"bold {palette.foreground}")
+        text.append(BAR_KNOB, style=f"bold {palette.accent_text}")
+        text.append(
+            BAR_EMPTY * max(0, width - filled - 1),
+            style=palette.bar_empty,
+        )
         return text
 
     async def on_click(self, event: events.Click) -> None:
@@ -372,12 +430,16 @@ class ProgressLine(Static):
         ratio = 0.0 if self.duration <= 0 else min(1.0, self.position / self.duration)
         filled = min(int(ratio * bar_width), bar_width)
 
+        palette = widget_palette(self)
         text = Text()
-        text.append(left + " ", style="bold")
-        text.append(BAR_FULL * filled, style=f"bold {LIME}")
-        text.append(BAR_KNOB, style=f"bold {LIME}")
-        text.append(BAR_EMPTY * max(0, bar_width - filled - 1), style=BAR_DIM)
-        text.append(" " + right, style="bold")
+        text.append(left + " ", style=f"bold {palette.foreground}")
+        text.append(BAR_FULL * filled, style=f"bold {palette.accent_text}")
+        text.append(BAR_KNOB, style=f"bold {palette.accent_text}")
+        text.append(
+            BAR_EMPTY * max(0, bar_width - filled - 1),
+            style=palette.bar_empty,
+        )
+        text.append(" " + right, style=f"bold {palette.foreground}")
         return text
 
     async def on_click(self, event: events.Click) -> None:
@@ -389,6 +451,237 @@ class ProgressLine(Static):
         fraction = (event.x - start) / max(1, bar_width)
         fraction = max(0.0, min(1.0, fraction))
         await self.app.seek_to_fraction(fraction)
+
+
+class SettingsScreen(ModalScreen[None]):
+    """Модальное окно настроек: цвета темы, футер и keys.toml."""
+
+    DEFAULT_CSS = """
+    SettingsScreen {
+        align: center middle;
+        background: $player-bg 70%;
+    }
+
+    #settings-dialog {
+        width: 68;
+        height: auto;
+        max-height: 96%;
+        padding: 1 2;
+        background: $player-panel;
+        border: round $player-accent;
+    }
+
+    #settings-title {
+        height: 1;
+        color: $player-accent;
+        text-style: bold;
+        margin-bottom: 1;
+    }
+
+    .settings-row {
+        height: 1;
+        width: 1fr;
+        layout: horizontal;
+        margin-bottom: 1;
+    }
+
+    .setting-label {
+        width: 14;
+        height: 1;
+        color: $player-fg;
+    }
+
+    .settings-row Input {
+        width: 1fr;
+        height: 1;
+        padding: 0 1;
+        background: $player-bg;
+        color: $player-fg;
+    }
+
+    .settings-row Input:focus {
+        background: $player-panel;
+        color: $player-fg;
+    }
+
+    .settings-row Switch {
+        width: auto;
+        height: 1;
+        padding: 0;
+        border: none;
+        background: transparent;
+    }
+
+    .settings-row Switch > .switch--slider {
+        color: $player-muted;
+        background: $player-bg;
+    }
+
+    .settings-row Switch.-on > .switch--slider {
+        color: $player-accent;
+    }
+
+    #settings-open-keys {
+        width: 1fr;
+        height: 3;
+        min-width: 0;
+        margin-bottom: 1;
+    }
+
+    #settings-status {
+        height: 1;
+        color: $player-muted;
+        margin-bottom: 1;
+    }
+
+    #settings-status.-error {
+        color: $error;
+        text-style: bold;
+    }
+
+    #settings-buttons {
+        height: 3;
+        layout: horizontal;
+    }
+
+    #settings-buttons Button {
+        width: 1fr;
+        min-width: 0;
+        height: 3;
+        margin: 0 1;
+    }
+
+    #settings-apply {
+        margin-left: 0;
+    }
+
+    #settings-close {
+        margin-right: 0;
+    }
+
+    #settings-dialog Button {
+        background: $player-bg;
+        color: $player-fg;
+        border: tall $player-muted;
+    }
+
+    #settings-dialog Button:hover,
+    #settings-dialog Button:focus {
+        border: tall $player-accent;
+        color: $player-accent;
+        background: $player-bg;
+    }
+
+    #settings-dialog Button.-primary {
+        color: $player-accent;
+        border: tall $player-accent;
+    }
+    """
+
+    BINDINGS = [Binding("escape", "close_settings", show=False)]
+
+    def __init__(self, accent: str, background: str, footer: bool) -> None:
+        super().__init__()
+        self._accent = accent
+        self._background = background
+        self._footer = bool(footer)
+        self._syncing = False
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="settings-dialog"):
+            yield Static("Settings", id="settings-title")
+            with Horizontal(classes="settings-row"):
+                yield Static("Accent color", classes="setting-label")
+                yield Input(
+                    self._accent,
+                    placeholder="#b4dd1e",
+                    compact=True,
+                    id="settings-accent",
+                )
+            with Horizontal(classes="settings-row"):
+                yield Static("Background", classes="setting-label")
+                yield Input(
+                    self._background,
+                    placeholder="#000000",
+                    compact=True,
+                    id="settings-background",
+                )
+            with Horizontal(classes="settings-row"):
+                yield Static("Footer", classes="setting-label")
+                yield Switch(
+                    value=self._footer,
+                    animate=False,
+                    id="settings-footer",
+                )
+            yield Button("Open keys.toml", id="settings-open-keys")
+            yield Static("", id="settings-status")
+            with Horizontal(id="settings-buttons"):
+                yield Button("Apply", id="settings-apply", variant="primary")
+                yield Button("Close", id="settings-close")
+
+    def on_mount(self) -> None:
+        self.query_one("#settings-accent", Input).focus()
+
+    def action_close_settings(self) -> None:
+        self.dismiss()
+
+    def _set_status(self, message: str, *, error: bool = False) -> None:
+        try:
+            status = self.query_one("#settings-status", Static)
+            status.update(message)
+            status.set_class(error, "-error")
+        except Exception:
+            pass
+
+    def on_switch_changed(self, event: Switch.Changed) -> None:
+        if event.switch.id != "settings-footer" or self._syncing:
+            return
+        app = self.app
+        if not isinstance(app, PlayerApp):
+            return
+        warnings = app.set_footer_enabled(event.value, save=True)
+        message = "Footer enabled" if event.value else "Footer disabled"
+        if warnings:
+            message += " (" + "; ".join(warnings) + ")"
+        self._set_status(message, error=bool(warnings))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        button_id = event.button.id
+        if button_id == "settings-close":
+            self.dismiss()
+            return
+        app = self.app
+        if not isinstance(app, PlayerApp):
+            return
+        if button_id == "settings-open-keys":
+            ok, message = app.open_keys_file()
+            self._set_status(message, error=not ok)
+            return
+        if button_id == "settings-apply":
+            accent = self.query_one("#settings-accent", Input).value
+            background = self.query_one("#settings-background", Input).value
+            try:
+                warnings = app.apply_settings(accent, background)
+            except ValueError as error:
+                self._set_status(str(error), error=True)
+                return
+            self.query_one("#settings-accent", Input).value = (
+                app.app_config.accent
+            )
+            self.query_one("#settings-background", Input).value = (
+                app.app_config.background
+            )
+            self._syncing = True
+            try:
+                self.query_one("#settings-footer", Switch).value = (
+                    app.app_config.footer
+                )
+            finally:
+                self._syncing = False
+            message = "Applied: theme, footer and keys.toml reloaded"
+            if warnings:
+                message += " — " + "; ".join(warnings)
+            self._set_status(message, error=False)
 
 
 class GlyphButton(Static):
@@ -432,8 +725,15 @@ class PlayerApp(App):
 
     CSS = """
     Screen {
-        background: $background;
+        background: $player-bg;
+        color: $player-fg;
         layout: vertical;
+    }
+
+    Footer {
+        height: 1;
+        background: $player-panel;
+        color: $player-fg;
     }
 
     #frame-top,
@@ -469,6 +769,13 @@ class PlayerApp(App):
         layout: vertical;
     }
 
+    #standard-top {
+        width: 1fr;
+        height: 1;
+        layout: horizontal;
+        align-horizontal: right;
+    }
+
     #wide-view {
         display: none;
         width: 1fr;
@@ -491,7 +798,7 @@ class PlayerApp(App):
         width: auto;
         height: 1;
         padding: 0 1;
-        color: $text-muted;
+        color: $player-fg;
         text-style: bold;
     }
 
@@ -566,7 +873,7 @@ class PlayerApp(App):
         width: 1fr;
         height: auto;
         text-align: center;
-        color: $text-muted;
+        color: $player-muted;
         text-style: bold;
         margin-top: 1;
         margin-bottom: 1;
@@ -595,33 +902,54 @@ class PlayerApp(App):
     GlyphButton {
         width: auto;
         padding: 0 2;
-        color: $accent;
+        color: $player-accent;
         text-style: bold;
     }
 
     GlyphButton:hover {
-        background: $panel;
-        color: $foreground;
+        background: $player-panel;
+        color: $player-fg;
+    }
+
+    #btn-settings,
+    #wide-btn-settings {
+        color: $player-muted;
+        padding: 0 1;
+    }
+
+    #btn-settings:hover,
+    #wide-btn-settings:hover {
+        color: $player-fg;
+        background: $player-panel;
     }
     """
 
     BINDINGS = [
-        Binding("space", "toggle_pause", "Play/Pause"),
-        Binding("left", "seek_back", "-5s"),
-        Binding("right", "seek_forward", "+5s"),
-        Binding("shift+left", "seek_back_long", "-30s"),
-        Binding("shift+right", "seek_forward_long", "+30s"),
-        Binding("n", "next_track", "Next"),
-        Binding("p", "prev_track", "Prev"),
-        Binding("1", "toggle_lyrics", "Lyrics"),
-        Binding("2", "toggle_frame", "Frame"),
-        Binding("L", "refresh_lyrics", "Reload lyrics"),
-        Binding("q", "quit", "Quit"),
+        Binding(keys, action, description)
+        for action, description in BINDING_SPECS
+        for keys in (app_config.DEFAULT_KEYS[action],)
     ]
+
+    def get_theme_variable_defaults(self) -> dict[str, str]:
+        """Значения переменных CSS до активации темы (нужны при разборе CSS)."""
+        palette = DEFAULT_PALETTE
+        return {
+            "player-accent": palette.accent_text,
+            "player-accent-raw": palette.accent,
+            "player-fg": palette.foreground,
+            "player-muted": palette.muted,
+            "player-panel": palette.panel,
+            "player-bg": palette.background,
+            "player-bar-empty": palette.bar_empty,
+        }
 
     def __init__(self, tracks: list[Track], player: MpvPlayer | None = None) -> None:
         super().__init__()
-        self.register_theme(BRATTY)
+        self.app_config, self._config_warnings = app_config.load_config()
+        self.palette: Palette = build_palette(
+            self.app_config.accent, self.app_config.background
+        )
+        self.register_theme(build_theme(self.palette))
         self.tracks = list(tracks)
         self.index = 0
         self.player = player or MpvPlayer()
@@ -640,6 +968,8 @@ class PlayerApp(App):
         self._lyrics_status = ""
         self._lyrics_misses: set[str] = set()
         self._cava_view: CavaView | None = None
+        keys, self._key_warnings = app_config.load_keys()
+        self._bindings = build_bindings(keys)
 
     def compose(self) -> ComposeResult:
         yield FramePart("top", "frame-top")
@@ -647,6 +977,10 @@ class PlayerApp(App):
             yield FramePart("left", "frame-left")
             with Vertical(id="main"):
                 with Vertical(id="standard-view"):
+                    with Horizontal(id="standard-top"):
+                        yield GlyphButton(
+                            GEAR_ICON, "action_open_settings", "btn-settings"
+                        )
                     with Center(id="cover-row"):
                         if HAS_TEXTUAL_IMAGE:
                             yield _CoverImage(id="cover")
@@ -666,6 +1000,9 @@ class PlayerApp(App):
                         yield Static("00:00", id="wide-elapsed")
                         yield WideProgress()
                         yield Static("00:00", id="wide-total")
+                        yield GlyphButton(
+                            GEAR_ICON, "action_open_settings", "wide-btn-settings"
+                        )
                     with Horizontal(id="wide-body"):
                         with Vertical(id="wide-left"):
                             if HAS_TEXTUAL_IMAGE:
@@ -679,6 +1016,7 @@ class PlayerApp(App):
 
             yield FramePart("right", "frame-right")
         yield FramePart("bottom", "frame-bottom")
+        yield Footer(id="footer", show_command_palette=False)
 
     def get_default_screen(self) -> Screen:
         return PlayerScreen(id="_default")
@@ -688,7 +1026,19 @@ class PlayerApp(App):
         self._cava_view = self.query_one("#wide-cava", CavaView)
         self._cava_view.add_listener(self._on_cava_frame)
         self.query_one("#lyrics", LyricsView).display = False
+        self.query_one("#footer", Footer).display = self.app_config.footer
+        self._sync_palette_targets()
         self._apply_layout()
+
+        warnings = self._config_warnings + self._key_warnings
+        if warnings:
+            self.notify(
+                "\n".join(warnings),
+                title="Configuration",
+                severity="warning",
+                timeout=8,
+                markup=False,
+            )
 
         try:
             await self.player.start()
@@ -705,6 +1055,113 @@ class PlayerApp(App):
 
         await self._load(0)
         self.set_interval(0.25, self._tick)
+
+    def _sync_palette_targets(self) -> None:
+        """Раздаёт текущий акцент визуализаторам и перерисовывает виджеты."""
+        accent = self.palette.accent
+        for part in self.query(FramePart):
+            part.set_accent(accent)
+        if self._cava_view is not None:
+            self._cava_view.set_accent(accent)
+        for widget_type in (
+            NamesArt,
+            LyricsView,
+            MetadataView,
+            ProgressLine,
+            WideProgress,
+        ):
+            for widget in self.query(widget_type):
+                widget.refresh()
+
+    def _save_config(self) -> list[str]:
+        try:
+            app_config.save_config(self.app_config)
+        except (OSError, ValueError) as error:
+            return [f"config.toml: {error}"]
+        return []
+
+    def _sync_footer(self) -> None:
+        try:
+            self.query_one("#footer", Footer).display = self.app_config.footer
+        except Exception:
+            pass
+        if self.is_mounted:
+            self._apply_layout()
+
+    def _refresh_theme(self) -> None:
+        self.palette = build_palette(
+            self.app_config.accent, self.app_config.background
+        )
+        self.register_theme(build_theme(self.palette))
+        if self.is_mounted:
+            self._watch_theme(self.theme)
+        self._sync_palette_targets()
+
+    def reload_keys(self) -> list[str]:
+        """Перечитывает keys.toml и заменяет биндинги без перезапуска."""
+        keys, warnings = app_config.load_keys()
+        self._bindings = build_bindings(keys)
+        for screen in self.screen_stack:
+            screen.refresh_bindings()
+        return warnings
+
+    def apply_settings(self, accent: str, background: str) -> list[str]:
+        """Проверяет цвета, сохраняет config.toml, перечитывает ключи и тему."""
+        accent = normalize_color(accent)
+        background = normalize_color(background)
+        warnings: list[str] = []
+        # Футер перечитываем из config.toml (его мог изменить переключатель
+        # или внешний редактор), а цвета берём из полей окна настроек.
+        disk_config, config_warnings = app_config.load_config()
+        warnings.extend(config_warnings)
+        self.app_config = app_config.AppConfig(
+            accent=accent,
+            background=background,
+            footer=disk_config.footer,
+        )
+        warnings.extend(self._save_config())
+        warnings.extend(self.reload_keys())
+        self._refresh_theme()
+        self._sync_footer()
+        return warnings
+
+    def set_footer_enabled(self, enabled: bool, *, save: bool = True) -> list[str]:
+        """Показывает/скрывает футер и (по умолчанию) сохраняет выбор."""
+        self.app_config.footer = bool(enabled)
+        warnings = self._save_config() if save else []
+        self._sync_footer()
+        return warnings
+
+    def open_keys_file(self) -> tuple[bool, str]:
+        """Создаёт keys.toml при необходимости и открывает системным приложением."""
+        try:
+            target = app_config.ensure_keys_file()
+        except OSError as error:
+            return False, f"keys.toml: {error}"
+        opener = shutil.which("xdg-open")
+        if opener is None:
+            return False, "xdg-open not found: open keys.toml manually"
+        try:
+            subprocess.Popen(
+                [opener, str(target)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as error:
+            return False, f"xdg-open: {error}"
+        return True, f"Opened {target}"
+
+    async def action_open_settings(self) -> None:
+        if isinstance(self.screen, SettingsScreen):
+            return
+        self.push_screen(
+            SettingsScreen(
+                self.app_config.accent,
+                self.app_config.background,
+                self.app_config.footer,
+            )
+        )
 
     def _set_paused_state(self, paused: bool) -> None:
         paused = bool(paused)
@@ -813,9 +1270,13 @@ class PlayerApp(App):
 
     def _apply_layout(self) -> None:
         raw_width, raw_height = self.size.width, self.size.height
-        frame_on = self._frame_enabled and raw_width >= 2 and raw_height >= 2
+        footer_rows = 1 if self.app_config.footer else 0
+        available_height = max(1, raw_height - footer_rows)
+        frame_on = (
+            self._frame_enabled and raw_width >= 2 and available_height >= 2
+        )
         width = max(1, raw_width - (2 if frame_on else 0))
-        height = max(1, raw_height - (2 if frame_on else 0))
+        height = max(1, available_height - (2 if frame_on else 0))
         wide = is_wide_layout(width, height)
         if wide != self._wide_mode:
             self._wide_mode = wide
@@ -825,7 +1286,7 @@ class PlayerApp(App):
                 self._apply_standard_lyrics_mode(False)
             self._sync_view_visibility()
 
-        self._sync_frame(frame_on, raw_width, raw_height)
+        self._sync_frame(frame_on, raw_width, available_height)
         if wide:
             self._apply_wide_layout(width, height)
         else:

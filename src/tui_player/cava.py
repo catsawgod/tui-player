@@ -54,9 +54,13 @@ def enabled() -> bool:
     return shutil.which("cava") is not None
 
 
-def gradient_color(t: float) -> str:
-    """Цвет на высоте t (0 — низ, 1 — верх): лайм с середины и выше."""
-    return mix_color(BAR_LOW, BAR_HIGH, min(1.0, max(0.0, t) * 2.0))
+def gradient_color(t: float, accent: str | None = None) -> str:
+    """Цвет на высоте t (0 — низ, 1 — верх): акцент с середины и выше."""
+    return mix_color(
+        BAR_LOW,
+        accent or BAR_HIGH,
+        min(1.0, max(0.0, t) * 2.0),
+    )
 
 
 def bar_layout(width: int) -> tuple[int, int]:
@@ -84,7 +88,13 @@ def resample(values: list[float], count: int) -> list[float]:
     return result
 
 
-def render_bars(values: list[float], width: int, height: int) -> Text:
+def render_bars(
+    values: list[float],
+    width: int,
+    height: int,
+    *,
+    accent: str | None = None,
+) -> Text:
     """Рисует вертикальные бары; градиент считается внутри каждого столбика."""
     if width <= 0 or height <= 0:
         return Text("")
@@ -121,7 +131,7 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
             if char == " ":
                 row_text.append(" " * CAVA_BAR_WIDTH)
             else:
-                color = gradient_color(color_t)
+                color = gradient_color(color_t, accent)
                 row_text.append(
                     char * CAVA_BAR_WIDTH, style=f"bold {color}"
                 )
@@ -238,9 +248,15 @@ class CavaView(Static):
         super().__init__(id=id)
         self.stream = CavaStream()
         self.stream.on_frame = self._on_frame
+        self.accent: str | None = None
         self._active = False
         self._sync_task: asyncio.Task | None = None
         self._listeners: list[Callable[[list[float]], None]] = []
+
+    def set_accent(self, accent: str | None) -> None:
+        """Меняет цвет вершины градиента (пользовательский акцент)."""
+        self.accent = accent
+        self.refresh()
 
     def add_listener(self, callback: Callable[[list[float]], None]) -> None:
         """Дополнительный потребитель кадров (например, рамка-визуализатор)."""
@@ -286,4 +302,4 @@ class CavaView(Static):
             return Text("")
         if not enabled():
             return Text("")
-        return render_bars(self.stream.bars, width, height)
+        return render_bars(self.stream.bars, width, height, accent=self.accent)
