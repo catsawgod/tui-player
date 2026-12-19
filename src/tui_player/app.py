@@ -1,4 +1,4 @@
-"""Textual-приложение: вертикальная раскладка, крупные имена и прогресс."""
+"""Textual-приложение: обычная вертикальная и широкая раскладки."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Center, Horizontal, Vertical
+from textual.screen import Screen
 from textual.widgets import Static
 
 from . import artwork, lyrics, names
+from .cava import CavaView
 from .library import Track
 from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
@@ -35,13 +37,32 @@ BAR_DIM = "#3a3a3a"
 
 # Обложка занимает заметную часть высоты, но оставляет место тексту.
 COVER_MAX_HEIGHT = 26
+COVER_MAX_HEIGHT_WIDE = 34
 # Отступы, альбом, прогресс и кнопки — всё, кроме обложки и имён.
 CHROME_ROWS = 10
+
+# Широкая раскладка включается только когда обеим колонкам хватает места.
+WIDE_MIN_WIDTH = 100
+WIDE_MIN_HEIGHT = 20
+WIDE_MIN_ASPECT = 1.5
+WIDE_LEFT_SHARE = 0.45
+
+META_DIM = "#6e6e6e"
+WHITE = "#ffffff"
 
 LYRICS_SEARCHING = "Searching lyrics…"
 LYRICS_NONE = "No synced lyrics"
 LYRICS_DEBOUNCE = 0.3
 LYRICS_HINT = "L — search again"
+
+
+def is_wide_layout(width: int, height: int) -> bool:
+    """Достаточно ли места для двух колонок."""
+    return (
+        width >= WIDE_MIN_WIDTH
+        and height >= WIDE_MIN_HEIGHT
+        and width >= height * WIDE_MIN_ASPECT
+    )
 
 
 def format_time(seconds: float | None) -> str:
@@ -69,8 +90,8 @@ def bar_geometry(
 class ViuCover(Static):
     """Запасной рендер обложки ANSI-блоками, если textual-image недоступен."""
 
-    def __init__(self) -> None:
-        super().__init__(id="cover")
+    def __init__(self, id: str = "cover") -> None:
+        super().__init__(id=id)
         self._cover_path = None
 
     def set_cover(self, path) -> None:
@@ -111,8 +132,9 @@ class NamesArt(Static):
 class LyricsView(Static):
     """Экран синхронизированной лирики: текущая строка по центру."""
 
-    def __init__(self) -> None:
-        super().__init__(id="lyrics")
+    def __init__(self, *, id: str = "lyrics", align: str = "center") -> None:
+        super().__init__(id=id)
+        self._align = align
         self._lines: list[LyricLine] = []
         self._times: tuple[float, ...] = ()
         self._status = ""
@@ -170,6 +192,8 @@ class LyricsView(Static):
             message = self._status
             if self._status == LYRICS_NONE:
                 message = f"{LYRICS_NONE}\n{LYRICS_HINT}"
+            if self._align == "right":
+                return Align.right(Text(message, style="dim"), vertical="middle")
             return Align.center(Text(message, style="dim"), vertical="middle")
 
         rows = self._rows(width)
@@ -206,11 +230,105 @@ class LyricsView(Static):
             line_index, content = row
             if not content:
                 continue
+            if self._align == "right":
+                padding = max(0, width - len(content))
+                if padding:
+                    text.append(" " * padding)
             if line_index == self._current:
                 text.append(content, style=f"bold {LIME}")
             else:
                 text.append(content, style=f"dim {names.ARTIST_COLOR}")
         return text
+
+
+def metadata_entries(
+    title: str, artist: str, album: str, width: int
+) -> list[tuple[str, str]]:
+    """Строки «Song: …» с переносом и выравниванием продолжений."""
+    entries: list[tuple[str, str]] = []
+    for label, value in (
+        ("Song", title),
+        ("Artist", artist),
+        ("Album", album),
+    ):
+        prefix = f"{label}: "
+        available = max(1, width - len(prefix))
+        parts = textwrap.wrap(
+            value or "—",
+            width=available,
+            break_long_words=True,
+            break_on_hyphens=False,
+        ) or [""]
+        for index, part in enumerate(parts):
+            entries.append((prefix if index == 0 else " " * len(prefix), part))
+    return entries
+
+
+def metadata_height(title: str, artist: str, album: str, width: int) -> int:
+    return len(metadata_entries(title, artist, album, width))
+
+
+class MetadataView(Static):
+    """Левая колонка широкой раскладки: Song / Artist / Album."""
+
+    def __init__(self) -> None:
+        super().__init__(id="wide-meta")
+        self.title = ""
+        self.artist = ""
+        self.album = ""
+
+    def set_track(self, title: str, artist: str, album: str) -> None:
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.refresh()
+
+    def render(self) -> Text:
+        width = self.size.width
+        if width <= 0:
+            return Text("")
+        text = Text()
+        for index, (prefix, value) in enumerate(
+            metadata_entries(self.title, self.artist, self.album, width)
+        ):
+            if index:
+                text.append("\n")
+            text.append(prefix, style=f"bold {META_DIM}")
+            text.append(value, style=names.ARTIST_COLOR)
+        return text
+
+
+class WideProgress(Static):
+    """Полоса без времени: время стоит отдельными виджетами по краям."""
+
+    def __init__(self) -> None:
+        super().__init__(id="wide-progress")
+        self.position = 0.0
+        self.duration = 0.0
+
+    def set(self, position: float | None, duration: float | None) -> None:
+        self.position = float(position or 0)
+        self.duration = float(duration or 0)
+        self.refresh()
+
+    def render(self) -> Text:
+        width = self.size.width
+        if width <= 0:
+            return Text("")
+        ratio = 0.0 if self.duration <= 0 else min(1.0, self.position / self.duration)
+        filled = min(int(ratio * width), max(0, width - 1))
+        text = Text()
+        text.append(BAR_FULL * filled, style=f"bold {WHITE}")
+        text.append(BAR_KNOB, style=f"bold {LIME}")
+        text.append(BAR_EMPTY * max(0, width - filled - 1), style=BAR_DIM)
+        return text
+
+    async def on_click(self, event: events.Click) -> None:
+        event.stop()
+        width = self.size.width
+        if width <= 0 or self.duration <= 0:
+            return
+        await self.app.seek_to_fraction(event.x / width)
 
 
 class ProgressLine(Static):
@@ -278,6 +396,15 @@ class TransportBar(Horizontal):
         )
 
 
+class PlayerScreen(Screen):
+    """Экран ловит resize: до App событие изменения размера не доходит."""
+
+    def on_resize(self, event: events.Resize) -> None:
+        app = self.app
+        if isinstance(app, PlayerApp):
+            app._apply_layout()
+
+
 class PlayerApp(App):
     """Минимальный аудиоплеер: обложка сверху, имена, прогресс, кнопки."""
 
@@ -290,6 +417,82 @@ class PlayerApp(App):
         layout: vertical;
         height: 1fr;
         padding: 1 2;
+    }
+
+    #standard-view {
+        width: 1fr;
+        height: 1fr;
+        layout: vertical;
+    }
+
+    #wide-view {
+        display: none;
+        width: 1fr;
+        height: 1fr;
+        layout: vertical;
+    }
+
+    #wide-top {
+        width: 1fr;
+        height: 1;
+        layout: horizontal;
+    }
+
+    #wide-top GlyphButton {
+        padding: 0 1;
+    }
+
+    #wide-elapsed,
+    #wide-total {
+        width: auto;
+        height: 1;
+        padding: 0 1;
+        color: $text-muted;
+        text-style: bold;
+    }
+
+    #wide-progress {
+        width: 1fr;
+        height: 1;
+        margin: 0 1;
+    }
+
+    #wide-body {
+        width: 1fr;
+        height: 1fr;
+        layout: horizontal;
+        margin-top: 1;
+    }
+
+    #wide-left {
+        width: auto;
+        height: 1fr;
+        layout: vertical;
+    }
+
+    #wide-cover {
+        margin-bottom: 1;
+        content-align: center middle;
+        overflow: hidden;
+    }
+
+    #wide-meta {
+        width: 1fr;
+        height: auto;
+        padding: 0 1;
+    }
+
+    #wide-right {
+        width: 1fr;
+        height: 1fr;
+        margin-left: 2;
+        padding: 0 1;
+    }
+
+    #wide-lyrics,
+    #wide-cava {
+        width: 1fr;
+        height: 1fr;
     }
 
     /* align-horizontal в #main не поможет: bounding box его детей занимает всю
@@ -380,28 +583,55 @@ class PlayerApp(App):
         self._eof_handled = False
         self._closed = False
         self._lyrics_mode = False
+        self._wide_mode = False
+        self._wide_show_cava = False
         self._lyrics_generation = 0
         self._lyrics_task: asyncio.Task | None = None
         self._lyrics_lines: list[LyricLine] = []
+        self._lyrics_status = ""
         self._lyrics_misses: set[str] = set()
+        self._cava_view: CavaView | None = None
 
     def compose(self) -> ComposeResult:
         with Vertical(id="main"):
-            with Center(id="cover-row"):
-                if HAS_TEXTUAL_IMAGE:
-                    yield _CoverImage(id="cover")
-                else:
-                    yield ViuCover()
-            yield NamesArt()
-            yield Static(id="album")
-            yield LyricsView()
-            with Center(id="progress-row"):
-                yield ProgressLine()
-            yield TransportBar()
+            with Vertical(id="standard-view"):
+                with Center(id="cover-row"):
+                    if HAS_TEXTUAL_IMAGE:
+                        yield _CoverImage(id="cover")
+                    else:
+                        yield ViuCover()
+                yield NamesArt()
+                yield Static(id="album")
+                yield LyricsView()
+                with Center(id="progress-row"):
+                    yield ProgressLine()
+                yield TransportBar()
+            with Vertical(id="wide-view"):
+                with Horizontal(id="wide-top"):
+                    yield GlyphButton("⏮", "action_prev_track", "wide-btn-prev")
+                    yield GlyphButton("⏯", "action_toggle_pause", "wide-btn-play")
+                    yield GlyphButton("⏭", "action_next_track", "wide-btn-next")
+                    yield Static("00:00", id="wide-elapsed")
+                    yield WideProgress()
+                    yield Static("00:00", id="wide-total")
+                with Horizontal(id="wide-body"):
+                    with Vertical(id="wide-left"):
+                        if HAS_TEXTUAL_IMAGE:
+                            yield _CoverImage(id="wide-cover")
+                        else:
+                            yield ViuCover(id="wide-cover")
+                        yield MetadataView()
+                    with Vertical(id="wide-right"):
+                        yield LyricsView(id="wide-lyrics", align="right")
+                        yield CavaView()
+
+    def get_default_screen(self) -> Screen:
+        return PlayerScreen(id="_default")
 
     async def on_mount(self) -> None:
         self.theme = "bratty"
-        self.query_one(LyricsView).display = False
+        self._cava_view = self.query_one("#wide-cava", CavaView)
+        self.query_one("#lyrics", LyricsView).display = False
         self._apply_layout()
 
         try:
@@ -423,17 +653,68 @@ class PlayerApp(App):
     def _show_message(self, title: str, subtitle: str = "") -> None:
         self.query_one(NamesArt).set_track(title, "")
         self.query_one("#album", Static).update(subtitle)
+        self.query_one(MetadataView).set_track(title, "", subtitle)
         self._set_cover(None)
-        self._lyrics_lines = []
         self._lyrics_generation += 1
+        self._set_lyrics_state([], "")
+        self._apply_layout()
+
+    def _set_lyrics_state(self, lines: list[LyricLine], status: str) -> None:
+        self._lyrics_lines = list(lines)
+        self._lyrics_status = status
         try:
-            self.query_one(LyricsView).set_lines([], "")
+            for view in self.query(LyricsView):
+                view.set_lines(self._lyrics_lines, status)
         except Exception:
             pass
-        self._apply_layout()
+        self._sync_right_pane()
+
+    def _sync_view_visibility(self) -> None:
+        try:
+            self.query_one("#standard-view").display = not self._wide_mode
+            self.query_one("#wide-view").display = self._wide_mode
+        except Exception:
+            pass
+
+    def _sync_right_pane(self) -> None:
+        """Лирика или cava в правой колонке; вне широкого режима cava спит."""
+        try:
+            cava_view = self.query_one("#wide-cava", CavaView)
+            lyrics_view = self.query_one("#wide-lyrics", LyricsView)
+        except Exception:
+            return
+
+        if not self._wide_mode:
+            lyrics_view.display = True
+            cava_view.display = False
+            cava_view.set_active(False)
+            return
+
+        has_lyrics = bool(self._lyrics_lines)
+        searching = self._lyrics_status == LYRICS_SEARCHING
+        show_cava = self._wide_show_cava or (not has_lyrics and not searching)
+        lyrics_view.display = not show_cava
+        cava_view.display = show_cava
+        cava_view.set_active(show_cava)
 
     def _apply_layout(self) -> None:
         width, height = self.size.width, self.size.height
+        wide = is_wide_layout(width, height)
+        if wide != self._wide_mode:
+            self._wide_mode = wide
+            if wide:
+                self._lyrics_mode = False
+                self._wide_show_cava = False
+                self._apply_standard_lyrics_mode(False)
+            self._sync_view_visibility()
+
+        if wide:
+            self._apply_wide_layout(width, height)
+        else:
+            self._apply_standard_layout(width, height)
+        self._sync_right_pane()
+
+    def _apply_standard_layout(self, width: int, height: int) -> None:
         names_lines = 1
         try:
             names_widget = self.query_one(NamesArt)
@@ -462,33 +743,92 @@ class PlayerApp(App):
         except Exception:
             pass
 
-    def on_resize(self, event: events.Resize) -> None:
-        self._apply_layout()
+    def _apply_wide_layout(self, width: int, height: int) -> None:
+        """Колонка обложки слева, лирика/cava справа, прогресс сверху."""
+        content_width = max(1, width - 4)
+        content_height = max(1, height - 2)
+        # Верхняя строка и её отступ от тела.
+        body_height = max(3, content_height - 2)
+        left_cap = max(16, int(content_width * WIDE_LEFT_SHARE))
 
-    def _set_cover(self, path) -> None:
         try:
-            if HAS_TEXTUAL_IMAGE:
-                cover = self.query_one("#cover", _CoverImage)
-                if path is None:
-                    cover.display = False
-                else:
-                    cover.image = path
-                    cover.display = True
-            else:
-                self.query_one(ViuCover).set_cover(path)
+            meta = self.query_one(MetadataView)
+        except Exception:
+            return
+
+        cover_height = max(
+            4,
+            min(body_height - 1, left_cap // 2, COVER_MAX_HEIGHT_WIDE),
+        )
+        cover_width = max(16, cover_height * 2)
+
+        meta_lines = metadata_height(
+            meta.title, meta.artist, meta.album, max(1, cover_width - 2)
+        )
+        cover_height = max(4, min(cover_height, body_height - meta_lines - 1))
+        cover_width = min(cover_height * 2, left_cap, content_width - 26)
+        cover_width = max(16, cover_width)
+        cover_height = max(
+            4,
+            min(
+                cover_width // 2,
+                body_height
+                - metadata_height(
+                    meta.title,
+                    meta.artist,
+                    meta.album,
+                    max(1, cover_width - 2),
+                )
+                - 1,
+            ),
+        )
+        cover_width = cover_height * 2
+
+        try:
+            self.query_one("#wide-left").styles.width = cover_width
+            cover = self.query_one("#wide-cover")
+            cover.styles.width = cover_width
+            cover.styles.height = cover_height
         except Exception:
             pass
+
+    def _set_cover(self, path) -> None:
+        if HAS_TEXTUAL_IMAGE:
+            for selector in ("#cover", "#wide-cover"):
+                try:
+                    cover = self.query_one(selector, _CoverImage)
+                    if path is None:
+                        cover.display = False
+                    else:
+                        cover.image = path
+                        cover.display = True
+                except Exception:
+                    pass
+        else:
+            try:
+                for cover in self.query(ViuCover):
+                    cover.set_cover(path)
+            except Exception:
+                pass
 
     async def _load(self, index: int) -> None:
         self.index = index
         track = self.tracks[index]
         self._eof_handled = False
+        self._wide_show_cava = False
 
         self.query_one(NamesArt).set_track(track.display_title, track.display_artist)
         self.query_one("#album", Static).update(track.album.upper())
+        self.query_one(MetadataView).set_track(
+            track.display_title, track.display_artist, track.album
+        )
         self._set_cover(artwork.extract_cover(track.path))
         self.query_one(ProgressLine).set(0, track.duration)
-        self.query_one(LyricsView).set_position(0)
+        self.query_one(WideProgress).set(0, track.duration)
+        self.query_one("#wide-elapsed", Static).update(format_time(0))
+        self.query_one("#wide-total", Static).update(format_time(track.duration))
+        for view in self.query(LyricsView):
+            view.set_position(0)
         self._begin_lyrics_lookup(track)
         self._apply_layout()
 
@@ -502,21 +842,20 @@ class PlayerApp(App):
         """Сбрасывает экран и запускает поиск в фоне, не задерживая mpv."""
         self._lyrics_generation += 1
         generation = self._lyrics_generation
-        self._lyrics_lines = []
-        view = self.query_one(LyricsView)
+        self._wide_show_cava = False
 
         if not lyrics.enabled():
-            view.set_lines([], "")
+            self._set_lyrics_state([], "")
             return
 
         key = lyrics.cache_key(track)
         if refresh:
             self._lyrics_misses.discard(key)
         elif key in self._lyrics_misses:
-            view.set_lines([], LYRICS_NONE)
+            self._set_lyrics_state([], LYRICS_NONE)
             return
 
-        view.set_lines([], LYRICS_SEARCHING)
+        self._set_lyrics_state([], LYRICS_SEARCHING)
         self._lyrics_task = asyncio.create_task(
             self._lookup_lyrics(track, generation, refresh)
         )
@@ -536,23 +875,18 @@ class PlayerApp(App):
                 return
 
             key = lyrics.cache_key(track)
-            view = self.query_one(LyricsView)
             if lines:
                 self._lyrics_misses.discard(key)
-                self._lyrics_lines = list(lines)
-                view.set_lines(lines)
+                self._set_lyrics_state(lines, "")
             else:
                 self._lyrics_misses.add(key)
-                view.set_lines([], LYRICS_NONE)
+                self._set_lyrics_state([], LYRICS_NONE)
             self._apply_layout()
         except asyncio.CancelledError:
             raise
         except Exception:
             if generation == self._lyrics_generation:
-                try:
-                    self.query_one(LyricsView).set_lines([], LYRICS_NONE)
-                except Exception:
-                    pass
+                self._set_lyrics_state([], LYRICS_NONE)
 
     async def _tick(self) -> None:
         if not self.tracks:
@@ -567,7 +901,11 @@ class PlayerApp(App):
             return
 
         self.query_one(ProgressLine).set(position, duration)
-        self.query_one(LyricsView).set_position(position)
+        self.query_one(WideProgress).set(position, duration)
+        self.query_one("#wide-elapsed", Static).update(format_time(position))
+        self.query_one("#wide-total", Static).update(format_time(duration))
+        for view in self.query(LyricsView):
+            view.set_position(position)
 
         if eof and not self._eof_handled:
             self._eof_handled = True
@@ -578,25 +916,36 @@ class PlayerApp(App):
             return
         await self._load((self.index + step) % len(self.tracks))
 
-    def _set_lyrics_mode(self, enabled: bool) -> None:
+    def _apply_standard_lyrics_mode(self, enabled: bool) -> None:
         self._lyrics_mode = enabled
         try:
-            self.query_one(LyricsView).display = enabled
+            self.query_one("#lyrics", LyricsView).display = enabled
             self.query_one("#cover-row").display = not enabled
             self.query_one("#album").display = not enabled
         except Exception:
             pass
+
+    def _set_lyrics_mode(self, enabled: bool) -> None:
+        self._apply_standard_lyrics_mode(enabled)
         self._apply_layout()
 
     def action_toggle_lyrics(self) -> None:
         if not self.tracks or not lyrics.enabled():
+            return
+        if self._wide_mode:
+            if not self._lyrics_lines:
+                return
+            self._wide_show_cava = not self._wide_show_cava
+            self._sync_right_pane()
             return
         self._set_lyrics_mode(not self._lyrics_mode)
 
     def action_refresh_lyrics(self) -> None:
         if not self.tracks or not lyrics.enabled():
             return
-        self._set_lyrics_mode(True)
+        self._wide_show_cava = False
+        if not self._wide_mode:
+            self._set_lyrics_mode(True)
         self._begin_lyrics_lookup(self.tracks[self.index], refresh=True)
 
     async def seek_to_fraction(self, fraction: float) -> None:
@@ -662,4 +1011,10 @@ class PlayerApp(App):
     async def on_unmount(self) -> None:
         if self._lyrics_task is not None and not self._lyrics_task.done():
             self._lyrics_task.cancel()
+        if self._cava_view is not None:
+            try:
+                await self._cava_view.stop()
+            except Exception:
+                pass
+            self._cava_view = None
         await self._stop_player()

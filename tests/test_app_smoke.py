@@ -8,11 +8,15 @@ from rich.text import Text
 from tui_player.app import (
     LYRICS_SEARCHING,
     LyricsView,
+    MetadataView,
     NamesArt,
     PlayerApp,
     ProgressLine,
+    WideProgress,
     format_time,
+    is_wide_layout,
 )
+from tui_player.cava import CavaView
 from tui_player.library import Track
 from tui_player.lyrics import LyricLine
 from tui_player.themes import LIME
@@ -20,8 +24,9 @@ from tui_player.themes import LIME
 
 @pytest.fixture(autouse=True)
 def offline_lyrics(monkeypatch):
-    """Тесты не должны ходить в LRCLIB и ждать сеть."""
+    """Тесты не должны ходить в LRCLIB и поднимать cava."""
     monkeypatch.setenv("TUI_PLAYER_NO_LYRICS", "1")
+    monkeypatch.setenv("TUI_PLAYER_NO_CAVA", "1")
     monkeypatch.setattr("tui_player.app.LYRICS_DEBOUNCE", 0)
 
 
@@ -110,9 +115,9 @@ async def test_theme_is_bratty(tmp_path: Path):
 
 async def test_vertical_layout_order(tmp_path: Path):
     app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
-    async with app.run_test(size=(100, 40)) as pilot:
+    async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause()
-        main = app.query_one("#main")
+        main = app.query_one("#standard-view")
         assert [child.id for child in main.children] == [
             "cover-row",
             "names",
@@ -132,7 +137,7 @@ async def test_cover_and_progress_centered(tmp_path: Path, monkeypatch):
         "tui_player.app.artwork.extract_cover", lambda path: cover
     )
 
-    for size in ((140, 40), (80, 24)):
+    for size in ((90, 40), (80, 24)):
         app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
         async with app.run_test(size=size) as pilot:
             await pilot.pause()
@@ -151,7 +156,7 @@ async def test_cover_and_progress_centered(tmp_path: Path, monkeypatch):
 
 async def test_square_cover_sizing(tmp_path: Path):
     app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
-    async with app.run_test(size=(100, 40)) as pilot:
+    async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause()
         cover = app.query_one("#cover")
         width = int(cover.styles.width.value)
@@ -203,7 +208,7 @@ async def test_click_progress_seeks(tmp_path: Path):
     player = FakePlayer()
     app = PlayerApp(make_tracks(tmp_path), player=player)
 
-    async with app.run_test(size=(120, 40)) as pilot:
+    async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause()
         progress = app.query_one(ProgressLine)
         width = progress.size.width
@@ -264,9 +269,9 @@ async def test_lyrics_screen_toggle_and_highlight(tmp_path: Path, monkeypatch):
     )
 
     app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
-    async with app.run_test(size=(100, 40)) as pilot:
+    async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause(0.05)
-        view = app.query_one(LyricsView)
+        view = app.query_one("#lyrics", LyricsView)
         await _wait_for_lyrics(pilot, view, count=3)
         assert [line.text for line in view._lines] == ["ONE", "TWO", "THREE"]
 
@@ -383,3 +388,267 @@ async def test_missing_lyrics_shows_status(tmp_path: Path, monkeypatch):
         await pilot.pause()
         assert view.display is True
         assert view._status == "No synced lyrics"
+
+
+def test_is_wide_layout_thresholds():
+    assert is_wide_layout(140, 40)
+    assert is_wide_layout(120, 30)
+    assert is_wide_layout(100, 20)
+    assert not is_wide_layout(99, 40)
+    assert not is_wide_layout(90, 30)
+    assert not is_wide_layout(100, 80)  # почти квадрат
+    assert not is_wide_layout(100, 19)
+
+
+async def test_wide_layout_structure(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        assert app._wide_mode is True
+        assert app.query_one("#standard-view").display is False
+        assert app.query_one("#wide-view").display is True
+
+        top = app.query_one("#wide-top")
+        assert [child.id for child in top.children] == [
+            "wide-btn-prev",
+            "wide-btn-play",
+            "wide-btn-next",
+            "wide-elapsed",
+            "wide-progress",
+            "wide-total",
+        ]
+
+        body = app.query_one("#wide-body")
+        assert [child.id for child in body.children] == ["wide-left", "wide-right"]
+        assert [child.id for child in app.query_one("#wide-left").children] == [
+            "wide-cover",
+            "wide-meta",
+        ]
+        assert [child.id for child in app.query_one("#wide-right").children] == [
+            "wide-lyrics",
+            "wide-cava",
+        ]
+
+        assert top.region.bottom <= body.region.y
+        left = app.query_one("#wide-left").region
+        right = app.query_one("#wide-right").region
+        assert left.right <= right.x
+        assert right.right <= 140
+        assert body.region.bottom <= 40
+
+
+async def test_resize_switches_layouts_and_back(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        assert app.query_one("#standard-view").display is True
+        assert app.query_one("#wide-view").display is False
+
+        await pilot.resize_terminal(140, 40)
+        await pilot.pause()
+        assert app.query_one("#standard-view").display is False
+        assert app.query_one("#wide-view").display is True
+
+        await pilot.resize_terminal(90, 40)
+        await pilot.pause()
+        assert app.query_one("#standard-view").display is True
+        assert app.query_one("#wide-view").display is False
+        assert app.query_one("#cover-row").display is True
+        assert app.query_one("#album").display is True
+
+
+async def test_wide_cover_is_wider_than_standard(tmp_path: Path, monkeypatch):
+    from PIL import Image as PILImage
+
+    cover = tmp_path / "cover.png"
+    PILImage.new("RGB", (300, 300), (20, 40, 60)).save(cover)
+    monkeypatch.setattr(
+        "tui_player.app.artwork.extract_cover", lambda path: cover
+    )
+
+    widths = []
+    for size in ((90, 40), (140, 40)):
+        app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            widget = app.query_one(
+                "#wide-cover" if size[0] >= 100 else "#cover"
+            )
+            width = int(widget.styles.width.value)
+            height = int(widget.styles.height.value)
+            assert width == height * 2
+            widths.append(width)
+
+    assert widths[1] > widths[0]
+
+
+async def test_wide_metadata_wraps_without_overflow(tmp_path: Path):
+    long_title = (
+        "A very long song title that should wrap over several lines "
+        "in the left column"
+    )
+    long_artist = "An artist with a similarly long name"
+    long_album = "An album with a long enough name to wrap too"
+    track = Track(
+        path=tmp_path / "long.mp3",
+        title=long_title,
+        artist=long_artist,
+        album=long_album,
+        duration=10.0,
+    )
+    track.path.write_bytes(b"")
+
+    app = PlayerApp([track], player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        meta = app.query_one(MetadataView)
+        rendered = meta.render().plain
+        lines = rendered.splitlines()
+        assert len(lines) > 3
+        assert lines[0].startswith("Song: ")
+        assert lines[1].startswith("      ")  # продолжение под значением
+        assert any(line.startswith("Artist: ") for line in lines)
+        assert any(line.startswith("Album: ") for line in lines)
+        assert meta.region.bottom <= app.query_one("#wide-body").region.bottom
+        assert meta.region.right <= app.query_one("#wide-right").region.x
+
+
+async def test_wide_top_row_progress_and_click(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause(0.3)
+        assert app.query_one("#wide-elapsed").render().plain == "00:03"
+        assert app.query_one("#wide-total").render().plain == "00:10"
+
+        progress = app.query_one(WideProgress)
+        rendered = progress.render()
+        styles = " ".join(str(span.style) for span in rendered.spans)
+        assert LIME in styles
+        assert "#ffffff" in styles
+
+        await pilot.click(progress, offset=(int(progress.size.width * 0.75), 0))
+        await pilot.pause()
+        assert player.absolute_seeks
+        fraction = player.absolute_seeks[-1] / 10.0
+        assert 0.65 <= fraction <= 0.85
+
+
+async def test_wide_transport_glyphs(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.click("#wide-btn-next")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("second.mp3")
+
+        await pilot.click("#wide-btn-play")
+        await pilot.pause()
+        assert player.paused is True
+
+        await pilot.click("#wide-btn-prev")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("first.mp3")
+
+
+async def test_wide_lyrics_right_aligned_and_lime(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("TUI_PLAYER_NO_LYRICS", raising=False)
+    sample = [
+        LyricLine(0.0, "ONE"),
+        LyricLine(5.0, "TWO"),
+        LyricLine(10.0, "THREE"),
+    ]
+    monkeypatch.setattr(
+        "tui_player.app.lyrics.load_lyrics",
+        lambda track, refresh=False: sample,
+    )
+
+    player = FakePlayer()
+    player.position = 6.0
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause(0.3)
+        view = app.query_one("#wide-lyrics", LyricsView)
+        cava = app.query_one(CavaView)
+        assert view.display is True
+        assert cava.display is False
+
+        rendered = view.render()
+        assert isinstance(rendered, Text)
+        width = view.size.width
+        lines = rendered.plain.splitlines()
+        nonempty = [line for line in lines if line.strip()]
+        assert [line.strip() for line in nonempty] == ["ONE", "TWO", "THREE"]
+        assert all(len(line) == width for line in nonempty)
+
+        two = next(line for line in nonempty if "TWO" in line)
+        assert two.endswith("TWO")
+        assert two.startswith(" ")
+
+        base = rendered.plain.index("TWO")
+        styles = {
+            (span.start, span.end): str(span.style) for span in rendered.spans
+        }
+        assert LIME in styles[(base, base + 3)]
+        one_base = rendered.plain.index("ONE")
+        assert LIME not in styles.get((one_base, one_base + 3), "")
+
+
+async def test_wide_l_toggles_between_lyrics_and_cava(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.delenv("TUI_PLAYER_NO_LYRICS", raising=False)
+    monkeypatch.setattr(
+        "tui_player.app.lyrics.load_lyrics",
+        lambda track, refresh=False: [LyricLine(0.0, "ONE")],
+    )
+
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause(0.3)
+        view = app.query_one("#wide-lyrics", LyricsView)
+        cava = app.query_one(CavaView)
+        assert view.display is True and cava.display is False
+
+        await pilot.press("l")
+        await pilot.pause()
+        assert view.display is False and cava.display is True
+
+        await pilot.press("l")
+        await pilot.pause()
+        assert view.display is True and cava.display is False
+
+
+async def test_wide_uses_cava_when_no_lyrics(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("TUI_PLAYER_NO_LYRICS", raising=False)
+    monkeypatch.setattr(
+        "tui_player.app.lyrics.load_lyrics",
+        lambda track, refresh=False: [],
+    )
+
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause(0.3)
+        view = app.query_one("#wide-lyrics", LyricsView)
+        cava = app.query_one(CavaView)
+        assert view.display is False
+        assert cava.display is True
+        assert cava._active is True
+
+        # Без лирики `l` не уводит панель с визуализатора.
+        await pilot.press("l")
+        await pilot.pause()
+        assert view.display is False and cava.display is True
+
+
+async def test_standard_layout_unchanged_on_narrow(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        assert app._wide_mode is False
+        assert app.query_one("#standard-view").display is True
+        assert app.query_one("#wide-view").display is False
+        assert app.query_one("#cover-row").display is True
+        for selector in ("#album", "#progress", "#transport"):
+            assert app.query_one(selector).region.bottom <= 24
