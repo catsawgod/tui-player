@@ -52,7 +52,15 @@ jobs:
 
           "$frozen/player" --version | grep -qx "tui-player ${version}"
           "$frozen/player" --help | grep -q "Использование:"
-          ( sleep 3; printf 'q' ) | TERM=xterm-256color timeout 20 \
+          # Keep sending q: on a cold runner the app may take a while to start
+          # and would otherwise miss an early keypress and run until the timeout.
+          ( trap "" PIPE
+            for _ in 1 2 3 4 5 6; do
+              sleep 2
+              printf 'q' 2>/dev/null || break
+            done
+            exit 0 ) | \
+            TERM=xterm-256color timeout 30 \
             script -qec "$frozen/player /tmp/tui-player-smoke" /dev/null >/dev/null
 
           (cd dist && sha256sum -c SHA256SUMS)
