@@ -1,0 +1,93 @@
+name: Build and test
+
+on:
+  workflow_call:
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+      - name: Sync dependencies
+        run: uv sync --locked --python ${{ matrix.python-version }} --group dev
+      - name: Run tests
+        run: uv run --locked --python ${{ matrix.python-version }} --group dev pytest -q
+
+  package:
+    name: Linux x86_64 artifacts
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            rpm cpio zstd desktop-file-utils
+          curl -fsSL \
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin nfpm
+          sudo chmod +x /usr/local/bin/nfpm
+      - name: Build artifacts
+        run: ./scripts/build_artifacts.sh
+      - name: Validate artifacts
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)"
+          frozen="dist/tui-player-${version}-linux-x86_64"
+
+          "$frozen/player" --version | grep -qx "tui-player ${version}"
+          "$frozen/player" --help | grep -q "Использование:"
+          ( sleep 3; printf 'q' ) | TERM=xterm-256color timeout 20 \
+            script -qec "$frozen/player /tmp/tui-player-smoke" /dev/null >/dev/null
+
+          (cd dist && sha256sum -c SHA256SUMS)
+          grep -qx "pkgname=tui-player-bin" dist/aur/PKGBUILD
+          grep -qx "pkgver=${version}" dist/aur/PKGBUILD
+
+          dpkg-deb -I "dist/tui-player_${version}-1_amd64.deb" | grep -q "Depends: mpv, cava, xdg-utils"
+          rpm -qpi "dist/tui-player-${version}-1.x86_64.rpm" >/dev/null
+          rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "mpv"
+          rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "cava"
+          rpm -qpR "dist/tui-player-${version}-1.x86_64.rpm" | grep -qx "xdg-utils"
+          rpm -qpi "dist/tui-player-${version}-1.src.rpm" >/dev/null
+
+          desktop-file-validate build/package/tui-player.desktop
+
+          tmp="$(mktemp -d)"
+          tar -xzf "dist/tui-player-${version}-linux-x86_64.tar.gz" -C "$tmp"
+          mkdir -p "$tmp/home"
+          HOME="$tmp/home" \
+            XDG_DATA_HOME="$tmp/data" \
+            XDG_BIN_HOME="$tmp/bin" \
+            "$tmp/tui-player-${version}-linux-x86_64/install.sh" --no-deps
+          "$tmp/bin/player" --version | grep -qx "tui-player ${version}"
+          test -x "$tmp/data/tui-player/player"
+          desktop-file-validate "$tmp/data/applications/tui-player.desktop"
+          rm -rf "$tmp"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tui-player-linux-x86_64
+          path: |
+            dist/tui-player-*.tar.gz
+            dist/tui-player_*.deb
+            dist/tui-player-*.rpm
+            dist/SHA256SUMS
+            dist/aur/PKGBUILD
+            dist/aur/.SRCINFO
+          include-hidden-files: true
+          if-no-files-found: error

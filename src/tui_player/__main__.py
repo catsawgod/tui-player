@@ -6,9 +6,30 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from . import __version__
 from .library import Track, is_audio, load_track, scan
 
 DEFAULT_DIRS = ("Музыка", "Music", "Загрузки", "Downloads")
+
+USAGE = """TUI Music — минималистичный аудиоплеер для терминала.
+
+Использование:
+  player [ПАПКА | ФАЙЛ ...]
+
+Без аргументов открывает первую существующую папку из ~/Музыка, ~/Music,
+~/Загрузки или ~/Downloads.
+"""
+
+
+def cli_message(arguments: list[str]) -> str | None:
+    """Обрабатывает --version/--help до запуска Textual-приложения."""
+    if not arguments:
+        return None
+    if arguments[0] in ("--version", "-V"):
+        return f"tui-player {__version__}"
+    if arguments[0] in ("--help", "-h"):
+        return USAGE.rstrip()
+    return None
 
 
 def uri_to_path(argument: str) -> Path:
@@ -63,10 +84,16 @@ def collect_tracks(arguments: list[str]) -> list[Track]:
     return scan(default_music_dir())
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    message = cli_message(arguments)
+    if message is not None:
+        print(message)
+        return
+
     from .app import PlayerApp
 
-    tracks = collect_tracks(sys.argv[1:])
+    tracks = collect_tracks(arguments)
     PlayerApp(tracks).run()
 
 

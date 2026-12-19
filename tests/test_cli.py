@@ -2,7 +2,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tui_player.__main__ import collect_tracks, uri_to_path
+from tui_player.__main__ import collect_tracks, cli_message, main, uri_to_path
+
+
+def test_cli_version():
+    assert cli_message(["--version"]) == "tui-player 0.1.0"
+
+
+def test_cli_help_contains_usage():
+    text = cli_message(["--help"])
+    assert text is not None
+    assert "Использование:" in text
+    assert "player" in text
+
+
+def test_main_prints_version_without_starting_app(capsys):
+    main(["--version"])
+    assert capsys.readouterr().out.strip() == "tui-player 0.1.0"
 
 
 def test_uri_to_path_plain(tmp_path: Path):

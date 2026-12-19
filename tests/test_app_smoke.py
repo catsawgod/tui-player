@@ -1250,6 +1250,7 @@ async def test_settings_light_background_adapts_ui(tmp_path: Path):
         assert "#b4dd1e" in _style_at(rendered, "ONE")
 
         # В обычной раскладке имена и время тоже тёмные на белом.
+        app._sync_playback_views(0.0, 10.0)
         await pilot.resize_terminal(90, 40)
         await pilot.pause()
         names = app.query_one(NamesArt).render()

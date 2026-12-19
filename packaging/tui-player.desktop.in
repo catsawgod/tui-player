@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=TUI Music
-Comment=Minimal terminal music player
-Exec=kitty --class tui-player -e @PLAYER@ %F
-Terminal=false
+Comment=Minimal terminal music player with cover art and synced lyrics
+Exec=@PLAYER@ %F
+Terminal=true
+Icon=audio-x-generic
 MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/mp4;audio/opus;audio/x-opus+ogg;audio/x-m4a;audio/vorbis;audio/aac;audio/x-ms-wma;audio/aiff;
 Categories=Audio;AudioVideo;Player;
 Keywords=music;audio;player;tui;terminal;

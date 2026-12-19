@@ -18,19 +18,130 @@
 └──────────────────────────────────────────────┘
 ```
 
+## Возможности
+
+- воспроизведение через `mpv`, без браузера и без веб-интерфейса;
+- обложки из встроенных тегов (ID3, FLAC, MP4/M4A, Vorbis/Opus) через
+  `mutagen`; собственный ANSI-рендер полублоками на Pillow, а в терминалах с
+  TGP/Sixel — пиксельная отрисовка через `textual-image`;
+- синхронизированная лирика из `.lrc`, кэша или LRCLIB;
+- визуализатор `cava` в широкой раскладке и необязательная рамка-визуализатор;
+- темы, настройка клавиш в `keys.toml`, футер с подсказками;
+- запуск из меню приложений через обычный системный терминал (`Terminal=true`);
+- готовые сборки для Linux x86_64: standalone tar.gz, `.deb`, `.rpm`, SRPM и
+  PKGBUILD для AUR.
+
+## Установка
+
+Все готовые сборки содержат встроенный Python 3.12 и библиотеки, поэтому
+устанавливать Python, `uv`, `ffmpeg`, `viu`, `chafa` или `kitty` не нужно.
+Системными остаются только `mpv`, `cava` и `xdg-utils` — их подтягивают
+пакетные менеджеры, а `install.sh` умеет доустановить сам.
+
+### Debian / Ubuntu / Mint
+
+Скачайте `.deb` из раздела Releases и установите:
+
+```bash
+sudo apt install ./tui-player_0.1.0-1_amd64.deb
+```
+
+### Fedora и RPM-совместимые системы
+
+```bash
+sudo dnf install ./tui-player-0.1.0-1.x86_64.rpm
+```
+
+Для Fedora в релизе также лежит `tui-player-0.1.0-1.src.rpm` — его можно
+загрузить в Fedora COPR или собрать локально через `rpmbuild --rebuild`.
+
+### Arch Linux (AUR)
+
+Пакет `tui-player-bin`:
+
+```bash
+yay -S tui-player-bin
+# или
+paru -S tui-player-bin
+```
+
+Готовые `PKGBUILD` и `.SRCINFO` также прикладываются к релизу. Чтобы собрать
+пакет из них вручную:
+
+```bash
+makepkg -si
+```
+
+### Универсальный standalone-архив
+
+```bash
+tar -xzf tui-player-0.1.0-linux-x86_64.tar.gz
+cd tui-player-0.1.0-linux-x86_64
+./install.sh
+```
+
+Запускайте `install.sh` от обычного пользователя, не через `sudo`: скрипт
+ставит плеер в `~/.local/share/tui-player`, создаёт команды
+`~/.local/bin/player` и `~/.local/bin/tui-player`, а также ярлык
+`~/.local/share/applications/tui-player.desktop`. Если не хватает `mpv`,
+`cava` или `xdg-utils`, он предложит установить их через `apt-get`, `dnf`,
+`pacman` или `zypper` (при необходимости вызвав `sudo`).
+
+Полезные флаги:
+
+```bash
+./install.sh --no-deps       # не трогать системные зависимости
+./install.sh --set-default   # назначить TUI Music обработчиком аудио-MIME
+```
+
+Добавьте `~/.local/bin` в `PATH`, если его там ещё нет. После установки:
+
+```bash
+player --version
+player --help
+```
+
+### Из исходников (для разработки)
+
+Нужны Python 3.12+ и [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync --locked --group dev
+uv run player ~/Музыка
+```
+
+## Требования
+
+- Linux x86_64;
+- для готовых сборок — glibc 2.35+ (сборка на базе Ubuntu 22.04:
+  подходит для Ubuntu 22.04+, Debian 12+, Fedora и Arch Linux);
+- обязательные системные программы: `mpv`, `cava`, `xdg-utils`;
+- любой современный терминал с truecolor; в терминалах с TGP/Sixel
+  (`kitty`, WezTerm, foot, Ghostty и др.) обложка рисуется настоящими
+  пикселями, в остальных — ANSI-полублоками;
+- для поиска лирики в LRCLIB нужен интернет; без него работают локальные
+  `.lrc`, кэш и отключение поиска через `TUI_PLAYER_NO_LYRICS=1`.
+
+Необязательные fallback-программы (в поставку не входят и не требуются):
+`ffmpeg` — только если `mutagen` не смог разобрать экзотический контейнер с
+обложкой; `viu` или `chafa` — только если недоступен встроенный рендер на
+Pillow.
+
 ## Запуск
 
 ```bash
-uv run player ~/Музыка                  # папка (рекурсивно)
-uv run player ~/Загрузки/трек.mp3       # один файл: он первым, next/prev — по папке
-uv run player a.mp3 b.mp3               # несколько файлов
-uv run player                           # папка по умолчанию
+player ~/Музыка                  # папка (рекурсивно)
+player ~/Загрузки/трек.mp3       # один файл: он первым, next/prev — по папке
+player a.mp3 b.mp3               # несколько файлов
+player                           # папка по умолчанию
+player --version                 # версия
+player --help                    # справка
 ```
 
 Без аргументов берётся первая существующая папка из `~/Музыка`, `~/Music`,
 `~/Загрузки`, `~/Downloads`. Если открыть один файл (в том числе из
 проводника), первым всегда играет именно он, а `next`/`previous` ходят по
-остальным аудиофайлам его папки.
+остальным аудиофайлам его папки. Можно передавать пути или `file://`-URI.
 
 ## Управление
 
@@ -115,8 +226,8 @@ uv run player                           # папка по умолчанию
   на паузе и в конце трека.
 - Слева — широкая обложка, под ней `Song:`, `Artist:`, `Album:`; подписи
   контрастные (белые на тёмном фоне), значения серые. Длинные значения
-  переносятся на несколько строк,
-  и продолжения начинаются под названием поля (под словом `Album:`).
+  переносятся на несколько строк, и продолжения начинаются под названием
+  поля (под словом `Album:`).
 - Справа — синхронизированная лирика (прижата вправо, одна предыдущая
   строка, текущая на второй строке акцентом, нижние строки затухают в
   фон), а если её нет — визуализатор `cava` с толстыми сдвоенными
@@ -140,12 +251,19 @@ uv run player                           # папка по умолчанию
 вместе с правой панелью. Внутренняя область окна при этом уменьшается на две
 клетки по ширине и высоте, и раскладка пересчитывается автоматически.
 
-## Качество обложки
+## Обложки
 
-- В kitty (и других терминалах с TGP/Sixel) обложка рисуется настоящими
-  пикселями через `textual-image` — это заметно чётче полублоков.
-- В терминалах без графического протокола используется запасной рендер
-  `viu` полублоками.
+- Обложка извлекается из встроенных тегов трека через `mutagen`: ID3 `APIC`
+  (с приоритетом лицевой обложки), FLAC pictures, MP4/M4A `covr`, Vorbis/Opus
+  `METADATA_BLOCK_PICTURE`. Результат кэшируется в PNG в
+  `~/.cache/tui-player/`.
+- Если `mutagen` не нашёл картинку, а в системе установлен `ffmpeg`, он
+  используется как необязательный fallback.
+- В терминалах с TGP/Sixel (`kitty`, WezTerm, foot, Ghostty и др.)
+  `textual-image` рисует обложку настоящими пикселями. В остальных случаях
+  используется ANSI-рендер полублоками `▀` на Pillow с truecolor; `viu` и
+  `chafa` подхватываются только как необязательные запасные варианты.
+- Внешние `ffmpeg`, `viu`, `chafa`, `kitty` не обязательны.
 
 ## Настройки, тема, футер и горячие клавиши
 
@@ -203,49 +321,107 @@ quit = "q"
 предупреждением; отсутствующие действия берут значения по умолчанию. Битый
 `keys.toml` не перезаписывается.
 
-## Установка как плеера по умолчанию
+## Интеграция с рабочим столом
+
+Пакеты `.deb`/`.rpm` и `install.sh` устанавливают ярлык `TUI Music`
+(`tui-player.desktop`) с `Terminal=true` и `Exec=player %F`. При открытии
+аудиофайла из файлового менеджера система сама откроет терминал и передаст
+файл плееру; привязки к `kitty` или другому конкретному терминалу нет.
+
+Чтобы назначить TUI Music обработчиком аудиофайлов вручную:
 
 ```bash
-bash scripts/install.sh
+for type in audio/mpeg audio/flac audio/ogg audio/x-wav audio/mp4 \
+            audio/opus audio/x-opus+ogg audio/x-m4a audio/vorbis \
+            audio/aac audio/x-ms-wma audio/aiff; do
+    xdg-mime default tui-player.desktop "$type"
+done
 ```
 
-Скрипт:
-
-1. ставит команду `player` через `uv tool install`;
-2. кладёт `tui-player.desktop` в `~/.local/share/applications`
-   (запуск в `kitty --class tui-player`);
-3. назначает его обработчиком всех распространённых аудио-MIME-типов.
-
+Для standalone-установки то же самое делает `./install.sh --set-default`.
 Проверить и при желании откатить:
 
 ```bash
-xdg-mime query default audio/mpeg                  # tui-player.desktop
-xdg-mime default mpv-music.desktop audio/mpeg      # вернуть mpv
+xdg-mime query default audio/mpeg
+xdg-mime default mpv.desktop audio/mpeg    # вернуть другой плеер
 ```
 
-## Зависимости
+## Сборка релиза
 
-- Python 3.14+, [uv](https://docs.astral.sh/uv/)
-- `mpv` — воспроизведение
-- `ffmpeg` — извлечение обложек из тегов
-- `textual-image` + `pillow` — пиксельный рендер обложки (TGP/Sixel)
-- `viu` — запасной рендер полублоками
-- `cava` — визуализатор в широкой раскладке (необязателен: без него правая
-  панель просто пустая)
-- `kitty` — только для запуска из файлового менеджера
-- LRCLIB — поиск синхронизированной лирики (через `urllib`, без новых
-  зависимостей; нужен интернет или заранее скачанный `.lrc`)
-
-Arch:
+Локальная сборка всех артефактов (нужны `uv`, `nfpm` 2.49.2 и желательно
+`rpmbuild` для SRPM):
 
 ```bash
-sudo pacman -S mpv ffmpeg viu kitty cava
+GITHUB_REPOSITORY=owner/tui-player ./scripts/build_artifacts.sh
 ```
+
+Результат в `dist/`:
+
+- `tui-player-0.1.0-linux-x86_64.tar.gz` — standalone-архив с `install.sh`;
+- `tui-player_0.1.0-1_amd64.deb` — Debian/Ubuntu-пакет;
+- `tui-player-0.1.0-1.x86_64.rpm` — RPM-пакет;
+- `tui-player-0.1.0-1.src.rpm` — SRPM для COPR/сборки из исходников;
+- `SHA256SUMS` — контрольные суммы всех артефактов;
+- `aur/PKGBUILD` и `aur/.SRCINFO` — готовый пакет для AUR
+  (`tui-player-bin`), если задан `GITHUB_REPOSITORY`.
+
+`packaging/tui-player.desktop.in`, `packaging/nfpm.yaml.in`,
+`packaging/rpm/tui-player.spec.in` и `packaging/aur/PKGBUILD.in` содержат
+шаблоны, которые подставляют версию, репозиторий и контрольную сумму при
+сборке.
+
+### Контейнеры
+
+Сборка и проверка воспроизводятся в rootless Podman/Docker:
+
+```bash
+podman build -t tui-player-build -f containers/Containerfile.build .
+podman run --rm -v "$PWD:/src:z" -w /src \
+    -e GITHUB_REPOSITORY=owner/tui-player \
+    tui-player-build ./scripts/build_artifacts.sh
+
+podman build -t tui-player-fedora -f containers/Containerfile.fedora .
+podman run --rm -v "$PWD:/src:z" -w /src tui-player-fedora \
+    bash -lc 'dnf install -y ./dist/tui-player-*.x86_64.rpm && player --version'
+
+podman build -t tui-player-arch -f containers/Containerfile.arch .
+podman run --rm -v "$PWD:/src:z" -w /src tui-player-arch \
+    bash -lc 'cd /tmp && cp /src/dist/aur/PKGBUILD . && makepkg --printsrcinfo'
+```
+
+`Containerfile.build` основан на Ubuntu 22.04 (glibc 2.35) и содержит
+`uv`, `nfpm`, тестовые зависимости и утилиты валидации пакетов.
+`Containerfile.fedora` предназначен для проверки RPM/SRPM, а
+`Containerfile.arch` — для AUR/PKGBUILD.
+
+### CI и релиз
+
+- `.github/workflows/ci.yml` запускает `.github/workflows/build.yml`:
+  тесты на Python 3.12, 3.13 и 3.14, затем сборку и валидацию артефактов на
+  Ubuntu 22.04.
+- `.github/workflows/release.yml` запускается по тегу `v*`: проверяет, что
+  тег совпадает с версией в `pyproject.toml`, собирает те же артефакты и
+  публикует GitHub Release с tar.gz, `.deb`, `.rpm`, SRPM, `SHA256SUMS`,
+  `PKGBUILD` и `.SRCINFO`.
+
+Перед релизом версия должна быть одинаковой в `pyproject.toml` и
+`src/tui_player/__init__.py`. После создания релиза `PKGBUILD` и `.SRCINFO`
+из `dist/aur/` копируются в AUR-репозиторий `tui-player-bin`, а SRPM можно
+загрузить в Fedora COPR.
 
 ## Разработка
 
 ```bash
-uv run pytest -q
+uv sync --locked --group dev
+uv run --locked --group dev pytest -q
 ```
 
-Тесты используют `FakePlayer`, поэтому звук и mpv для них не нужны.
+Тесты используют `FakePlayer`, поэтому звук и `mpv` для них не нужны.
+
+## Лицензия
+
+Проект распространяется под лицензией **GPL-3.0-or-later**. Полный текст —
+в файле [`LICENSE`](LICENSE). Сведения о сторонних компонентах и их
+лицензиях — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); тексты
+лицензий встроенных библиотек и Python включаются в поставку в каталоге
+`licenses/`.

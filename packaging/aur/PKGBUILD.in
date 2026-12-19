@@ -1,0 +1,34 @@
+# Maintainer: tui-player contributors <tui-player@users.noreply.github.com>
+pkgname=tui-player-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Minimal terminal music player with cover art, synced lyrics and visualizer"
+arch=('x86_64')
+url="https://github.com/@REPOSITORY@"
+license=('GPL-3.0-or-later')
+depends=('mpv' 'cava' 'xdg-utils')
+provides=('tui-player')
+conflicts=('tui-player')
+options=('!strip' '!debug')
+source=("tui-player-${pkgver}-linux-x86_64.tar.gz::@SOURCE_URL@")
+sha256sums=('@SHA256@')
+
+package() {
+    cd "${srcdir}/tui-player-${pkgver}-linux-x86_64"
+
+    install -d "$pkgdir/usr/lib/tui-player"
+    cp -a player _internal LICENSE THIRD_PARTY_NOTICES.md licenses \
+        "$pkgdir/usr/lib/tui-player/"
+
+    install -d "$pkgdir/usr/bin"
+    ln -s /usr/lib/tui-player/player "$pkgdir/usr/bin/player"
+    ln -s /usr/lib/tui-player/player "$pkgdir/usr/bin/tui-player"
+
+    install -d "$pkgdir/usr/share/applications"
+    sed 's|@PLAYER@|player|g' tui-player.desktop.in \
+        > "$pkgdir/usr/share/applications/tui-player.desktop"
+
+    install -d "$pkgdir/usr/share/licenses/tui-player"
+    cp -a LICENSE THIRD_PARTY_NOTICES.md licenses \
+        "$pkgdir/usr/share/licenses/tui-player/"
+}

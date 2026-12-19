@@ -1,0 +1,44 @@
+FROM ubuntu:22.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG NFPM_VERSION=2.49.2
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        xz-utils \
+        unzip \
+        file \
+        binutils \
+        patchelf \
+        build-essential \
+        dpkg-dev \
+        fakeroot \
+        lintian \
+        desktop-file-utils \
+        rpm \
+        cpio \
+        zstd \
+        mpv \
+        cava \
+        xdg-utils \
+        shellcheck \
+    && rm -rf /var/lib/apt/lists/*
+
+# uv и Python 3.12/3.13/3.14 ставятся в контейнер, а не в систему.
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+
+# nfpm собирает .deb и .rpm из одного конфига.
+RUN curl -fsSL \
+      "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" \
+    | tar -xz -C /usr/local/bin nfpm \
+    && chmod +x /usr/local/bin/nfpm
+
+WORKDIR /src
+CMD ["bash"]

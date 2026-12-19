@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tui-player-linux-x86_64
+          path: dist
+      - name: Verify tag matches package version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match pyproject version v$version" >&2
+            exit 1
+          fi
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            dist/tui-player-*.tar.gz \
+            dist/tui-player_*.deb \
+            dist/tui-player-*.rpm \
+            dist/SHA256SUMS \
+            dist/aur/PKGBUILD \
+            dist/aur/.SRCINFO \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "TUI Music $GITHUB_REF_NAME" \
+            --generate-notes

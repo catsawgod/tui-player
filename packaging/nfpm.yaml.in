@@ -1,0 +1,60 @@
+name: tui-player
+arch: @ARCH@
+platform: linux
+version: @VERSION@
+release: "1"
+section: sound
+priority: optional
+maintainer: tui-player contributors <tui-player@users.noreply.github.com>
+vendor: tui-player contributors
+license: GPL-3.0-or-later
+description: |
+  Minimal terminal music player with cover art, synced lyrics and visualizer.
+  Includes a bundled Python runtime; playback uses system mpv and cava.
+depends:
+  - mpv
+  - cava
+  - xdg-utils
+contents:
+  - src: @STAGE@/player
+    dst: /usr/lib/tui-player/player
+    file_info:
+      mode: 0755
+  - src: @STAGE@/_internal
+    dst: /usr/lib/tui-player/_internal
+    type: tree
+  - src: /usr/lib/tui-player/player
+    dst: /usr/bin/player
+    type: symlink
+  - src: /usr/lib/tui-player/player
+    dst: /usr/bin/tui-player
+    type: symlink
+  - src: @DESKTOP@
+    dst: /usr/share/applications/tui-player.desktop
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/tui-player/LICENSE
+    file_info:
+      mode: 0644
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /usr/share/doc/tui-player/THIRD_PARTY_NOTICES.md
+    file_info:
+      mode: 0644
+  - src: @STAGE@/licenses
+    dst: /usr/share/doc/tui-player/licenses
+    type: tree
+  - src: LICENSE
+    dst: /usr/share/licenses/tui-player/LICENSE
+    file_info:
+      mode: 0644
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /usr/share/licenses/tui-player/THIRD_PARTY_NOTICES.md
+    file_info:
+      mode: 0644
+  - src: @STAGE@/licenses
+    dst: /usr/share/licenses/tui-player/licenses
+    type: tree
+scripts:
+  postinstall: packaging/scripts/postinstall.sh
+  postremove: packaging/scripts/postremove.sh

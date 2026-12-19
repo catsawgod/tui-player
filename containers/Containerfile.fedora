@@ -1,0 +1,18 @@
+FROM fedora:latest
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+        rpm \
+        rpm-build \
+        rpmdevtools \
+        rpmlint \
+        desktop-file-utils \
+        mpv \
+        cava \
+        xdg-utils \
+        curl \
+        tar \
+        util-linux \
+    && dnf clean all
+
+WORKDIR /src
+CMD ["bash"]

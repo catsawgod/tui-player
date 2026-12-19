@@ -1,9 +1,23 @@
 [project]
 name = "tui-player"
 version = "0.1.0"
-description = "Add your description here"
+description = "Minimal terminal music player with cover art, synced lyrics and visualizer"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+authors = [{ name = "tui-player contributors" }]
+keywords = ["music", "audio", "player", "terminal", "tui", "textual"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio :: Players",
+]
 dependencies = [
     "mutagen>=1.48.1",
     "textual>=8.2.8",
@@ -22,6 +36,9 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+]
+build = [
+    "pyinstaller>=6.16.0",
 ]
 
 [tool.pytest.ini_options]
