@@ -16,6 +16,8 @@ from mutagen.flac import Picture
 from PIL import Image
 from rich.text import Text
 
+from .subprocess_env import external_env
+
 
 def cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME")
@@ -154,6 +156,7 @@ def _extract_with_ffmpeg(track_path: Path, target: Path) -> Path | None:
                 str(temp),
             ],
             capture_output=True,
+            env=external_env(),
         )
         if result.returncode != 0 or not temp.exists() or temp.stat().st_size == 0:
             temp.unlink(missing_ok=True)
@@ -248,6 +251,7 @@ def _render(cover: str, width: int, height: int) -> str:
             [viu, "--blocks", "--width", str(width), "--height", str(height), cover],
             capture_output=True,
             text=True,
+            env=external_env(),
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.rstrip("\n")
@@ -267,6 +271,7 @@ def _render(cover: str, width: int, height: int) -> str:
             ],
             capture_output=True,
             text=True,
+            env=external_env(),
         )
         if result.returncode == 0:
             return result.stdout.rstrip("\n")

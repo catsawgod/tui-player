@@ -11,13 +11,18 @@ import pytest
 from tui_player.mpv import MpvError, MpvPlayer
 
 FAKE_MPV = """\
-#!{python}
+#!@PYTHON@
 import os
 import socket
 import sys
 import time
 
 mode = os.environ.get("FAKE_MPV_MODE", "ok")
+env_out = os.environ.get("FAKE_MPV_ENV_OUT")
+if env_out:
+    with open(env_out, "w", encoding="utf-8") as handle:
+        for key, value in sorted(os.environ.items()):
+            print(f"{key}={value}", file=handle)
 path = next(
     arg.split("=", 1)[1]
     for arg in sys.argv
@@ -49,7 +54,9 @@ def fake_mpv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "mpv"
-    script.write_text(FAKE_MPV.format(python=sys.executable), encoding="utf-8")
+    script.write_text(
+        FAKE_MPV.replace("@PYTHON@", sys.executable), encoding="utf-8"
+    )
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ.get('PATH', '')}")
     runtime = tmp_path / "run"
@@ -102,6 +109,26 @@ async def test_slow_mpv_start_succeeds(fake_mpv: Path, monkeypatch) -> None:
     await player.close()
     assert not player.running
     assert not player.socket_path.exists()
+
+
+async def test_mpv_does_not_inherit_pyinstaller_library_path(
+    fake_mpv: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    bundle = tmp_path / "_internal"
+    bundle.mkdir()
+    out = tmp_path / "mpv-env.txt"
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", str(bundle))
+    monkeypatch.setenv("FAKE_MPV_ENV_OUT", str(out))
+    monkeypatch.setenv("FAKE_MPV_MODE", "slow")
+    player = MpvPlayer()
+
+    await player.start()
+    try:
+        env_lines = out.read_text(encoding="utf-8").splitlines()
+        assert not any(line.startswith("LD_LIBRARY_PATH=") for line in env_lines)
+    finally:
+        await player.close()
 
 
 async def test_mpv_timeout_includes_stderr_and_cleans_up(

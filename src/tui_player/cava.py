@@ -13,6 +13,7 @@ from typing import Callable
 from rich.text import Text
 from textual.widgets import Static
 
+from .subprocess_env import external_env
 from .themes import LIME, mix_color
 
 # Градиент только в нижней половине: фон снизу → акцент к середине.
@@ -195,6 +196,7 @@ class CavaStream:
                 str(self._config),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
+                env=external_env(),
             )
         except (OSError, RuntimeError):
             self._proc = None

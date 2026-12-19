@@ -23,6 +23,7 @@ from .frame import FramePart
 from .library import Track
 from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
+from .subprocess_env import external_env
 from .themes import (
     DEFAULT_PALETTE,
     Palette,
@@ -1189,6 +1190,7 @@ class PlayerApp(App):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
+                env=external_env(),
             )
         except OSError as error:
             return False, f"xdg-open: {error}"

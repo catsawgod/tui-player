@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import IO
 
+from .subprocess_env import external_env
+
 MPV_START_TIMEOUT = 15.0
 MPV_POLL_INTERVAL = 0.05
 STDERR_TAIL_LIMIT = 4096
@@ -120,6 +122,7 @@ class MpvPlayer:
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=self._stderr_file,
+                env=external_env(),
             )
         except OSError as error:
             await self.close()
