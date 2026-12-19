@@ -17,14 +17,13 @@ def test_default_palette_is_black_and_lime():
     assert themes.mix_color(palette.muted, palette.background, 1.0) == "#000000"
 
 
-def test_light_background_gets_dark_contrasting_text_and_accent():
+def test_light_background_keeps_accent_and_uses_dark_contrasting_text():
     palette = themes.build_palette("#b4dd1e", "#ffffff")
     assert palette.dark is False
     assert palette.foreground == "#000000"
-    assert palette.accent == "#b4dd1e"  # сам акцент для cava/рамки не меняется
-    # Акцент для текста/кнопок/лирики затемнён ради читаемости на белом.
-    assert palette.accent_text != "#b4dd1e"
-    assert themes.contrast_ratio(palette.accent_text, "#ffffff") >= 4.5
+    # Акцент не перекрашивается на светлом фоне — ни для UI, ни для cava/рамки.
+    assert palette.accent == "#b4dd1e"
+    assert palette.accent_text == palette.accent == "#b4dd1e"
     # Приглушённый текст тоже контрастен светлому фону.
     assert themes.contrast_ratio(palette.muted, "#ffffff") >= 4.5
     assert palette.panel != "#000000"

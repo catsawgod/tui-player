@@ -74,15 +74,19 @@ bash scripts/install.sh       # установить команду player и .d
   `app.py`. Открывается `action_open_settings` (клавиша `s` или `⚙`).
   Шестерёнок две: `#btn-settings` в `#standard-top` (правый верх обычной
   раскладки) и `#wide-btn-settings` последней в `#wide-top` рядом со
-  временем; обе серые (`$player-muted`), не акцентные. Внутри два `Input`
-  (accent/background), `Switch` футера, кнопка `Open keys.toml`, статус и
-  `Apply`/`Close`.
+  временем; обе серые (`$player-muted`), не акцентные. Внутри два
+  `ColorInput` (accent/background) — подкласс `Input` с нестираемым ведущим
+  `#`: `validate_selection` не пускает курсор/выделение в индекс 0,
+  `replace` сохраняет префикс при удалении/замене/вставке, `_watch_value`
+  добавляет `#`, если значение задано без него; `Switch` футера, кнопка
+  `Open keys.toml`, статус и `Apply`/`Close`.
 - Тема: `config.toml` (`[theme] accent/background`, `[ui] footer`) читается
   в `PlayerApp.__init__` до `build_palette`/`build_theme`; `BRATTY`
   регистрируется в `__init__`. Палитра (`Palette`) вычисляет `dark` по
   яркости фона, `foreground` (белый на тёмном, чёрный на светлом), `muted`,
-  `panel`, `bar_empty`, `accent_text` (через `ensure_contrast` ≥ 4.5) и
-  цвета ошибок. На тёмном `accent_text == accent`. CSS использует
+  `panel`, `bar_empty`, `accent_text` и цвета ошибок. `accent_text` всегда
+  равен `accent` (акцент не перекрашивается на светлом фоне);
+  `ensure_contrast` применяется только к предупреждениям/ошибкам. CSS использует
   `$player-accent`, `$player-fg`, `$player-muted`, `$player-panel`,
   `$player-bg`, `$player-bar-empty`; их значения по умолчанию задаёт
   `PlayerApp.get_theme_variable_defaults()` (иначе Textual не распарсит CSS до
@@ -133,7 +137,7 @@ bash scripts/install.sh       # установить команду player и .d
   `muted`; переносы продолжений идут с первого столбца — под названием поля,
   а не под значением), справа `#wide-lyrics` или `#wide-cava`. Время по
   обе стороны прогресса — `foreground`. Лирика прижата вправо; текущая
-  строка цвета `accent_text`, строки ниже затухают от `muted` к `background`
+  строка цвета `accent` (`accent_text`), строки ниже затухают от `muted` к `background`
   (на тёмной теме — к чёрному, на светлой — к светлому фону). `1` в широкой
   переключает правую панель лирика/cava (если лирики нет — остаётся cava),
   `L` переискивает и возвращает лирику.

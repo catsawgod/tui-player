@@ -11,6 +11,7 @@ from textual.widgets._footer import FooterKey
 from tui_player import config as app_config
 from tui_player.app import (
     GEAR_ICON,
+    ColorInput,
     LYRICS_SEARCHING,
     PAUSE_ICON,
     PLAY_ICON,
@@ -1176,13 +1177,15 @@ async def test_settings_light_background_adapts_ui(tmp_path: Path):
         assert palette.foreground == "#000000"
         assert app.current_theme.dark is False
         assert app.has_class("-light-mode")
-        assert palette.accent == "#b4dd1e"  # cava/рамка остаются акцентными
-        assert palette.accent_text != "#b4dd1e"
-        assert contrast_ratio(palette.accent_text, "#ffffff") >= 4.5
+        # Акцент не перекрашивается на светлом фоне: он один для UI, cava и рамки.
+        assert palette.accent == "#b4dd1e"
+        assert palette.accent_text == "#b4dd1e"
+        assert palette.accent_text == palette.accent
         variables = app.get_css_variables()
         assert variables["player-bg"].lower() == "#ffffff"
         assert variables["player-fg"].lower() == "#000000"
-        assert variables["player-accent"].lower() == palette.accent_text
+        assert variables["player-accent"].lower() == "#b4dd1e"
+        assert variables["player-accent-raw"].lower() == "#b4dd1e"
 
         # Метаданные переходят на тёмные подписи и читаемый серый.
         meta = app.query_one(MetadataView).render()
@@ -1243,8 +1246,8 @@ async def test_settings_light_background_adapts_ui(tmp_path: Path):
             int(palette.muted[i : i + 2], 16) for i in (1, 3, 5)
         )
         assert muted_brightness < brightness < 3 * 255  # светлее muted, но не белый
-        # Текущая строка — затемнённый акцент, а не нечитаемый лайм.
-        assert palette.accent_text in _style_at(rendered, "ONE")
+        # Текущая строка — тот же акцент, что и везде.
+        assert "#b4dd1e" in _style_at(rendered, "ONE")
 
         # В обычной раскладке имена и время тоже тёмные на белом.
         await pilot.resize_terminal(90, 40)
@@ -1257,6 +1260,51 @@ async def test_settings_light_background_adapts_ui(tmp_path: Path):
         assert "#000000" in _style_at(progress, "00:00")
         assert "#ffffff" not in _style_at(progress, "00:00")
         assert "#000000" in _style_at(progress, "00:10")
+
+
+async def test_color_inputs_keep_non_erasable_hash_prefix(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("s")
+        await pilot.pause()
+        accent = app.screen.query_one("#settings-accent", ColorInput)
+        background = app.screen.query_one("#settings-background", ColorInput)
+        assert accent.value == "#b4dd1e"
+        assert background.value == "#000000"
+
+        accent.focus()
+        await pilot.pause()
+        await pilot.press("home")
+        await pilot.press("backspace")
+        assert accent.value == "#b4dd1e"
+        assert accent.cursor_position == 1
+
+        # Delete справа от решётки стирает цифру, но саму решётку не трогает.
+        await pilot.press("delete")
+        assert accent.value == "#4dd1e"
+
+        # Выделение всего не захватывает решётку; после удаления остаётся #.
+        await pilot.press("ctrl+shift+a")
+        await pilot.press("backspace")
+        assert accent.value == "#"
+        assert accent.cursor_position == 1
+
+        # Ввод продолжает код сразу после решётки.
+        for key in "ff00aa":
+            await pilot.press(key)
+        assert accent.value == "#ff00aa"
+
+        # Значение без решётки при установке тоже получает префикс.
+        background.value = "ffffff"
+        await pilot.pause()
+        assert background.value == "#ffffff"
+
+        await pilot.click("#settings-apply")
+        await pilot.pause()
+        assert app.app_config.accent == "#ff00aa"
+        assert app.app_config.background == "#ffffff"
+        assert app.palette.accent_text == "#ff00aa"
 
 
 async def test_settings_invalid_color_not_applied(tmp_path: Path):

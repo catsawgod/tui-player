@@ -107,7 +107,10 @@ def build_palette(accent: str, background: str) -> Palette:
     muted = mix_color(background, foreground, 0.56 if dark else 0.62)
     panel = mix_color(background, foreground, 0.08)
     bar_empty = mix_color(background, foreground, 0.23)
-    accent_text = ensure_contrast(accent, background, 4.5)
+    # Акцент не перекрашивается на светлом фоне: он одинаков для текста,
+    # элементов управления, cava и рамки. Меняются только фоновые/текстовые
+    # цвета и цвета предупреждений/ошибок.
+    accent_text = accent
     warning = ensure_contrast("#d7c81e" if dark else "#7a5d00", background, 4.5)
     error = ensure_contrast("#ff4d4d" if dark else "#b00020", background, 4.5)
     return Palette(

@@ -453,6 +453,48 @@ class ProgressLine(Static):
         await self.app.seek_to_fraction(fraction)
 
 
+class ColorInput(Input):
+    """Поле цвета с нестираемым ведущим символом #."""
+
+    PREFIX = "#"
+
+    def _watch_value(self, value: str) -> None:
+        if not value.startswith(self.PREFIX):
+            self.value = self.PREFIX + value
+            return
+        super()._watch_value(value)
+
+    def validate_selection(self, selection):
+        start, end = selection
+        lower = 1 if self.value.startswith(self.PREFIX) else 0
+        length = len(self.value)
+        return selection.__class__(
+            max(lower, min(start, length)),
+            max(lower, min(end, length)),
+        )
+
+    def replace(self, text: str, start: int, end: int) -> None:
+        value = self.value
+        original_start, original_end = sorted((start, end))
+        start = max(0, original_start)
+        end = min(len(value), max(0, original_end))
+        # Любая правка, задевающая индекс 0, оставляет решётку на месте.
+        if start < 1:
+            if end <= 0:
+                start = end = 1
+            else:
+                start = 1
+                if original_start <= 0 and text.startswith(self.PREFIX):
+                    text = text[len(self.PREFIX) :]
+        elif start == 1 and end == 1 and text.startswith(self.PREFIX):
+            # Вставка/ввод полного кода сразу после решётки не дублирует её.
+            text = text[len(self.PREFIX) :]
+        super().replace(text, start, end)
+
+    def clear(self) -> None:
+        self.value = self.PREFIX
+
+
 class SettingsScreen(ModalScreen[None]):
     """Модальное окно настроек: цвета темы, футер и keys.toml."""
 
@@ -592,7 +634,7 @@ class SettingsScreen(ModalScreen[None]):
             yield Static("Settings", id="settings-title")
             with Horizontal(classes="settings-row"):
                 yield Static("Accent color", classes="setting-label")
-                yield Input(
+                yield ColorInput(
                     self._accent,
                     placeholder="#b4dd1e",
                     compact=True,
@@ -600,7 +642,7 @@ class SettingsScreen(ModalScreen[None]):
                 )
             with Horizontal(classes="settings-row"):
                 yield Static("Background", classes="setting-label")
-                yield Input(
+                yield ColorInput(
                     self._background,
                     placeholder="#000000",
                     compact=True,
