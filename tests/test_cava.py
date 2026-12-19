@@ -7,14 +7,17 @@ from tui_player.themes import LIME
 
 
 def test_gradient_color_endpoints_and_middle():
+    assert cava.BAR_LOW == "#000000"
     assert cava.gradient_color(0.0) == cava.BAR_LOW
     assert cava.gradient_color(1.0) == LIME
     low = cava.gradient_color(0.0)
-    mid = cava.gradient_color(0.5)
-    high = cava.gradient_color(1.0)
-    assert low != mid != high
+    mid = cava.gradient_color(0.25)
+    assert low != mid
+    # Чистый лайм начинается с середины, выше — без изменений.
+    assert cava.gradient_color(0.5) == LIME
+    assert cava.gradient_color(0.75) == LIME
     assert cava.gradient_color(-5) == low
-    assert cava.gradient_color(5) == high
+    assert cava.gradient_color(5) == LIME
 
 
 def test_resample_groups_by_max_and_pads():
@@ -35,9 +38,11 @@ def test_render_bars_shape_and_gradient():
     styles = [str(span.style) for span in rendered.spans]
     assert any(LIME in style for style in styles)
     assert any(cava.BAR_LOW in style for style in styles)
-    # Верхний ряд — самый лаймовый, нижний — самый серый.
-    assert LIME in styles[0]
+    # Нижний ряд — чистый чёрный, верхний — чистый лайм.
     assert cava.BAR_LOW in styles[-1]
+    assert LIME in styles[0]
+    for style in styles:
+        assert "3a3a3a" not in style
 
 
 def test_render_bars_empty_and_partial():
@@ -66,21 +71,24 @@ def test_cava_enabled_respects_env_and_binary(monkeypatch):
     assert cava.enabled() is False
 
 
-def test_bar_layout_limits_columns_and_spacing():
+def test_bar_layout_thick_and_packed_columns():
     pitch, slots = cava.bar_layout(72)
-    assert cava.CAVA_MAX_BARS == 20
-    assert 1 <= slots <= cava.CAVA_MAX_BARS
-    assert pitch >= 3
+    assert cava.CAVA_BAR_WIDTH == 2
+    assert cava.CAVA_GAP == 1
+    assert pitch == cava.CAVA_BAR_WIDTH + cava.CAVA_GAP == 3
+    assert slots == (72 + cava.CAVA_GAP) // pitch
 
     rendered = cava.render_bars([1.0] * cava.CAVA_BARS, 72, 4)
     lines = rendered.plain.splitlines()
     assert len(lines) == 4
     assert all(len(line) == 72 for line in lines)
 
-    top = lines[0]
-    positions = [index for index, char in enumerate(top) if char == "█"]
-    assert len(positions) == slots
-    assert all(b - a >= pitch for a, b in zip(positions, positions[1:]))
+    top = lines[0].rstrip()
+    runs = [part for part in top.split(" ") if part]
+    assert len(runs) == slots
+    # Каждая колонка — два символа шириной, между ними ровно один пробел.
+    assert all(run == "██" for run in runs)
+    assert top == " ".join(["██"] * slots)
 
 
 def test_render_bars_survives_tiny_and_wide_widths():

@@ -57,8 +57,8 @@ LYRICS_HINT = "L — search again"
 
 # Previous в первые секунды трека переключает на предыдущий трек.
 PREV_RESTART_SECONDS = 3.0
-PLAY_LABEL = "play"
-PAUSE_LABEL = "pause"
+PLAY_ICON = "▶"
+PAUSE_ICON = "⏸"
 
 
 def is_wide_layout(width: int, height: int) -> bool:
@@ -266,15 +266,19 @@ def metadata_entries(
         ("Album", album),
     ):
         prefix = f"{label}: "
-        available = max(1, width - len(prefix))
-        parts = textwrap.wrap(
+        lines = textwrap.wrap(
             value or "—",
-            width=available,
+            width=max(width, len(prefix) + 1),
+            initial_indent=prefix,
+            subsequent_indent="",
             break_long_words=True,
             break_on_hyphens=False,
-        ) or [""]
-        for index, part in enumerate(parts):
-            entries.append((prefix if index == 0 else " " * len(prefix), part))
+        ) or [prefix]
+        for line in lines:
+            if line.startswith(prefix):
+                entries.append((prefix, line[len(prefix) :]))
+            else:
+                entries.append(("", line))
     return entries
 
 
@@ -407,7 +411,7 @@ class TransportBar(Horizontal):
     def __init__(self) -> None:
         super().__init__(
             GlyphButton("⏮", "action_prev_track", "btn-prev"),
-            GlyphButton(PLAY_LABEL, "action_toggle_pause", "btn-play"),
+            GlyphButton(PLAY_ICON, "action_toggle_pause", "btn-play"),
             GlyphButton("⏭", "action_next_track", "btn-next"),
             id="transport",
         )
@@ -629,7 +633,7 @@ class PlayerApp(App):
             with Vertical(id="wide-view"):
                 with Horizontal(id="wide-top"):
                     yield GlyphButton("⏮", "action_prev_track", "wide-btn-prev")
-                    yield GlyphButton(PLAY_LABEL, "action_toggle_pause", "wide-btn-play")
+                    yield GlyphButton(PLAY_ICON, "action_toggle_pause", "wide-btn-play")
                     yield GlyphButton("⏭", "action_next_track", "wide-btn-next")
                     yield Static("00:00", id="wide-elapsed")
                     yield WideProgress()
@@ -675,7 +679,7 @@ class PlayerApp(App):
         if self._paused == paused:
             return
         self._paused = paused
-        label = PLAY_LABEL if paused else PAUSE_LABEL
+        label = PLAY_ICON if paused else PAUSE_ICON
         for selector in ("#btn-play", "#wide-btn-play"):
             try:
                 self.query_one(selector, GlyphButton).set_label(label)

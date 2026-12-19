@@ -7,6 +7,8 @@ from rich.text import Text
 
 from tui_player.app import (
     LYRICS_SEARCHING,
+    PAUSE_ICON,
+    PLAY_ICON,
     LyricsView,
     MetadataView,
     NamesArt,
@@ -15,6 +17,7 @@ from tui_player.app import (
     WideProgress,
     format_time,
     is_wide_layout,
+    metadata_entries,
 )
 from tui_player.cava import CavaView
 from tui_player.library import Track
@@ -512,9 +515,20 @@ async def test_wide_metadata_wraps_without_overflow(tmp_path: Path):
         lines = rendered.splitlines()
         assert len(lines) > 3
         assert lines[0].startswith("Song: ")
-        assert lines[1].startswith("      ")  # продолжение под значением
+        assert lines[1] and not lines[1].startswith(" ")  # продолжение под словом
         assert any(line.startswith("Artist: ") for line in lines)
         assert any(line.startswith("Album: ") for line in lines)
+
+        # Продолжения начинаются с первого столбца, под словом «Album:».
+        entries = metadata_entries("T", "A", long_album, 20)
+        album_index = next(
+            i for i, (prefix, _) in enumerate(entries) if prefix == "Album: "
+        )
+        assert album_index + 1 < len(entries)
+        assert entries[album_index][0] == "Album: "
+        for prefix, value in entries[album_index + 1 :]:
+            assert prefix == ""
+            assert value and not value.startswith(" ")
         assert meta.region.bottom <= app.query_one("#wide-body").region.bottom
         assert meta.region.right <= app.query_one("#wide-right").region.x
 
@@ -743,19 +757,19 @@ async def test_play_pause_button_shows_action(tmp_path: Path):
     app = PlayerApp(make_tracks(tmp_path), player=player)
     async with app.run_test(size=(90, 40)) as pilot:
         await pilot.pause()
-        assert app.query_one("#btn-play").render().plain == "pause"
-        assert app.query_one("#wide-btn-play").render().plain == "pause"
+        assert app.query_one("#btn-play").render().plain == PAUSE_ICON
+        assert app.query_one("#wide-btn-play").render().plain == PAUSE_ICON
 
         await pilot.press("space")
         await pilot.pause()
         assert player.paused is True
-        assert app.query_one("#btn-play").render().plain == "play"
-        assert app.query_one("#wide-btn-play").render().plain == "play"
+        assert app.query_one("#btn-play").render().plain == PLAY_ICON
+        assert app.query_one("#wide-btn-play").render().plain == PLAY_ICON
 
         await pilot.press("space")
         await pilot.pause()
         assert player.paused is False
-        assert app.query_one("#btn-play").render().plain == "pause"
+        assert app.query_one("#btn-play").render().plain == PAUSE_ICON
 
 
 async def test_end_of_track_stops_without_auto_switch(tmp_path: Path):
@@ -772,7 +786,7 @@ async def test_end_of_track_stops_without_auto_switch(tmp_path: Path):
         # Автоперехода нет, трек остался первым.
         assert app.index == 0
         assert len(player.loaded) == 1
-        assert app.query_one("#btn-play").render().plain == "play"
+        assert app.query_one("#btn-play").render().plain == PLAY_ICON
         progress = app.query_one(ProgressLine)
         assert progress.duration == 10.0
         assert progress.position == 10.0
@@ -783,7 +797,7 @@ async def test_end_of_track_stops_without_auto_switch(tmp_path: Path):
         assert app.index == 0
         assert player.loaded[-1].endswith("first.mp3")
         assert player.eof is False
-        assert app.query_one("#btn-play").render().plain == "pause"
+        assert app.query_one("#btn-play").render().plain == PAUSE_ICON
         assert app.query_one(ProgressLine).position == 0.0
 
 
@@ -859,7 +873,7 @@ async def test_previous_at_end_rewinds_current(tmp_path: Path):
         assert player.loaded[-1].endswith("second.mp3")
         assert len(player.loaded) == loaded_before + 1
         assert app.query_one(ProgressLine).position == 0.0
-        assert app.query_one("#btn-play").render().plain == "play"
+        assert app.query_one("#btn-play").render().plain == PLAY_ICON
         assert player.eof is False
 
         # Второе previous (уже в начале) — на предыдущий трек.

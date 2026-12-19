@@ -15,13 +15,13 @@ from textual.widgets import Static
 
 from .themes import LIME, mix_color
 
-# Нижняя часть бара уходит в серый, верхняя — в лайм.
-BAR_LOW = "#3a3a3a"
+# Градиент только в нижней половине: чёрный снизу → чистый лайм к середине.
+BAR_LOW = "#000000"
 BAR_HIGH = LIME
 CAVA_BARS = 64
 CAVA_FRAMERATE = 30
-CAVA_MAX_BARS = 20
-CAVA_MIN_PITCH = 3
+CAVA_BAR_WIDTH = 2
+CAVA_GAP = 1
 
 PARTIALS = "▁▂▃▄▅▆▇█"
 
@@ -53,19 +53,17 @@ def enabled() -> bool:
 
 
 def gradient_color(t: float) -> str:
-    """Цвет на высоте t (0 — низ, 1 — верх)."""
-    return mix_color(BAR_LOW, BAR_HIGH, t)
+    """Цвет на высоте t (0 — низ, 1 — верх): лайм с середины и выше."""
+    return mix_color(BAR_LOW, BAR_HIGH, min(1.0, max(0.0, t) * 2.0))
 
 
 def bar_layout(width: int) -> tuple[int, int]:
-    """Шаг и число колонок: редко, но по всей ширине панели."""
+    """Шаг (ширина столбика + зазор) и число колонок по ширине панели."""
     if width <= 0:
-        return CAVA_MIN_PITCH, 0
-    pitch = max(
-        CAVA_MIN_PITCH, (width + CAVA_MAX_BARS - 1) // CAVA_MAX_BARS
-    )
-    slots = min(CAVA_MAX_BARS, (width + pitch - 1) // pitch)
-    return pitch, max(1, slots)
+        return CAVA_BAR_WIDTH + CAVA_GAP, 0
+    pitch = CAVA_BAR_WIDTH + CAVA_GAP
+    slots = max(1, (width + CAVA_GAP) // pitch)
+    return pitch, slots
 
 
 def resample(values: list[float], count: int) -> list[float]:
@@ -110,9 +108,9 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
                 char = PARTIALS[min(7, max(0, int(fraction * 8) - 1))]
             else:
                 char = " "
-            chars.append(char)
+            chars.append(char * CAVA_BAR_WIDTH)
             if index != slots - 1:
-                chars.append(" " * (pitch - 1))
+                chars.append(" " * CAVA_GAP)
 
         line = "".join(chars)
         if len(line) < width:
