@@ -1,4 +1,4 @@
-# 🎧 TUI Music
+# 🎧 TUI Music (EN)
 
 **English** · [Русский](#русский)
 
@@ -46,27 +46,36 @@ A simple music player for your terminal: HD album art, on-screen controls and cu
 - ⌨️ **Hotkeys how you want them** Every hotkey can be remapped in a simple config file,
   and there's a cute lil settings menu (press `s` or click the `⚙` button on top of the window).
 
-## 🚀 Install
+## 🚀 Installation
 
 Open the **[latest release](https://github.com/catsawgod/tui-player/releases/latest)**
 and pick the package for your system. **Everything needed to run the player is
 already bundled.**
 
-### Debian / Ubuntu / Mint
+<details>
+<summary>Debian-based (pick this if unsure)</summary>
 
-Download the `.deb` file, then install it
+  Download the `.deb` file, then install it
+  
+<details>
 
-### Fedora/RHEL/OpenSUSE
+<details>
+<summary>Fedora/RHEL/OpenSUSE<summary>
 
-Download the `.rpm` file, then install it
+  Download the `.rpm` file, then install it
+  
+<details>
 
-### Arch Linux (AUR)
+<details>
+<summary>Arch Linux (AUR)<summary>
 
 ```bash
 yay -S tui-player-bin
 ```
+<details>
 
-### Any Distro — standalone archive
+<details>
+<summary>Any Distro - standalone<summary>
 
 Download the `tar.gz`, unpack it and run the installer:
 
@@ -81,8 +90,9 @@ player for your user, creates the `player` and `tui-player` commands, adds a
 desktop entry, and offers to install any missing system pieces for you.
 Use `./install.sh --no-deps` to skip system packages or
 `./install.sh --set-default` to make TUI Music your default audio player.
-
-### Start listening
+<details>
+  
+### Start listening from ur file manager OR terminal
 
 ```bash
 player ~/Music             # play a whole folder
@@ -90,7 +100,7 @@ player ~/Music/song.flac   # play one song and its folder as a playlist
 player                     # opens your usual music folder
 ```
 
-After installation, the **TUI Music** icon also appears in your applications
+After installation, the **TUI Music** icon appears in your applications
 menu: opening a song from your file manager launches the player in a normal
 terminal window. No specific terminal emulator is required.
 
@@ -125,7 +135,7 @@ press `▶` to replay it from the beginning.
 |---|---|
 | <img src="docs/screenshots/compact-cover.png" alt="Compact layout with album art" width="360"> | <img src="docs/screenshots/compact-lyrics.png" alt="Compact layout with synced lyrics" width="360"> |
 
-## 🧩 Good to know
+## Good to know ig
 
 - 🐧 **Linux x86_64** is supported. Ready-made builds work on Ubuntu 22.04+,
   Debian 12+, Fedora, Arch Linux and other modern distributions.
@@ -139,10 +149,10 @@ press `▶` to replay it from the beginning.
   easiest way to change colors, the footer and hotkeys.
 - 🖥️ **Any modern true-color terminal** works. In terminals with advanced image
   support the cover looks extra sharp; in others it's drawn with colored
-  half-blocks.
+  half-blocks. I personally use Kitty.
 
 <details>
-<summary>🎨 <b>Settings files, hotkey remapping and full control details</b></summary>
+<summary>🎨 <b>Setting files, hotkey remapping and control details</b></summary>
 
 Settings are stored in `~/.config/tui-player/` (respecting `XDG_CONFIG_HOME`).
 
@@ -191,7 +201,7 @@ panel is visible.
 
 </details>
 
-## 🔧 For the curious (under the hood)
+## 🔧 For the curious (under the hood stuff)
 
 <details>
 <summary>🧱 <b>Architecture, formats and dependencies</b></summary>
