@@ -64,3 +64,27 @@ def test_cava_enabled_respects_env_and_binary(monkeypatch):
     monkeypatch.setattr(cava.shutil, "which", lambda name: "/usr/bin/cava")
     monkeypatch.setenv("TUI_PLAYER_NO_CAVA", "1")
     assert cava.enabled() is False
+
+
+def test_bar_layout_limits_columns_and_spacing():
+    pitch, slots = cava.bar_layout(72)
+    assert cava.CAVA_MAX_BARS == 20
+    assert 1 <= slots <= cava.CAVA_MAX_BARS
+    assert pitch >= 3
+
+    rendered = cava.render_bars([1.0] * cava.CAVA_BARS, 72, 4)
+    lines = rendered.plain.splitlines()
+    assert len(lines) == 4
+    assert all(len(line) == 72 for line in lines)
+
+    top = lines[0]
+    positions = [index for index, char in enumerate(top) if char == "█"]
+    assert len(positions) == slots
+    assert all(b - a >= pitch for a, b in zip(positions, positions[1:]))
+
+
+def test_render_bars_survives_tiny_and_wide_widths():
+    for width in (1, 2, 10, 40, 120):
+        lines = cava.render_bars([1.0] * cava.CAVA_BARS, width, 3).plain.splitlines()
+        assert len(lines) == 3
+        assert all(len(line) == width for line in lines)

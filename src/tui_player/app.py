@@ -20,7 +20,7 @@ from .cava import CavaView
 from .library import Track
 from .lyrics import LyricLine
 from .mpv import MpvError, MpvPlayer
-from .themes import BRATTY, LIME
+from .themes import BRATTY, LIME, mix_color
 
 try:  # настоящие пиксели через TGP/Sixel в поддерживаемых терминалах
     from textual_image.widget import Image as _CoverImage
@@ -54,6 +54,11 @@ LYRICS_SEARCHING = "Searching lyrics…"
 LYRICS_NONE = "No synced lyrics"
 LYRICS_DEBOUNCE = 0.3
 LYRICS_HINT = "L — search again"
+
+# Previous в первые секунды трека переключает на предыдущий трек.
+PREV_RESTART_SECONDS = 3.0
+PLAY_LABEL = "play"
+PAUSE_LABEL = "pause"
 
 
 def is_wide_layout(width: int, height: int) -> bool:
@@ -166,20 +171,28 @@ class LyricsView(Static):
         index = bisect_right(self._times, position + 1e-6) - 1
         return index if index >= 0 else -1
 
-    def _rows(self, width: int) -> list[tuple[int, str]]:
-        rows: list[tuple[int, str]] = []
-        for index, line in enumerate(self._lines):
-            if not line.text:
-                rows.append((index, ""))
-                continue
-            parts = textwrap.wrap(
-                line.text,
-                width=max(1, width),
-                break_long_words=True,
-                break_on_hyphens=False,
-            )
-            rows.extend((index, part) for part in (parts or [""]))
-        return rows
+    def _wrap_line(self, text: str, width: int) -> list[str]:
+        if not text:
+            return [""]
+        parts = textwrap.wrap(
+            text,
+            width=max(1, width),
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+        return parts or [""]
+
+    def _truncate(self, text: str, width: int) -> str:
+        if width <= 0 or not text:
+            return ""
+        if len(text) <= width:
+            return text
+        return "…" if width == 1 else text[: width - 1] + "…"
+
+    def _fade_color(self, row: int, height: int) -> str:
+        """Строки ниже текущей темнеют к низу панели и сливаются с фоном."""
+        t = max(0.0, min(1.0, (row - 1) / max(1, height - 2)))
+        return mix_color(names.ARTIST_COLOR, "#000000", t)
 
     def render(self) -> Text | Align:
         width, height = self.size.width, self.size.height
@@ -196,48 +209,49 @@ class LyricsView(Static):
                 return Align.right(Text(message, style="dim"), vertical="middle")
             return Align.center(Text(message, style="dim"), vertical="middle")
 
-        rows = self._rows(width)
-        if not rows:
-            return Text("")
-
-        if self._current >= 0:
-            anchor = next(
-                (
-                    index
-                    for index, (line_index, _) in enumerate(rows)
-                    if line_index == self._current
-                ),
-                0,
-            )
+        # Верхнее выравнивание: строка 1 — предыдущая, строка 2 — текущая.
+        entries: list[tuple[str, str]] = []
+        current = self._current
+        if current >= 0:
+            previous = ""
+            if current - 1 >= 0:
+                previous = self._truncate(self._lines[current - 1].text, width)
+            entries.append(("previous", previous))
+            for part in self._wrap_line(self._lines[current].text, width):
+                entries.append(("current", part))
+            start = current + 1
         else:
-            anchor = 0
+            entries.append(("blank", ""))
+            start = 0
 
-        if len(rows) <= height:
-            top = (height - len(rows)) // 2
-            visible: list[tuple[int, str] | None] = (
-                [None] * top + rows + [None] * (height - top - len(rows))
-            )
-        else:
-            start = max(0, min(anchor - height // 2, len(rows) - height))
-            visible = rows[start : start + height]
+        for index in range(start, len(self._lines)):
+            if len(entries) >= height:
+                break
+            for part in self._wrap_line(self._lines[index].text, width):
+                if len(entries) >= height:
+                    break
+                entries.append(("next", part))
 
+        entries = entries[:height]
         text = Text()
-        for position, row in enumerate(visible):
-            if position:
+        for row, (kind, content) in enumerate(entries):
+            if row:
                 text.append("\n")
-            if row is None:
-                continue
-            line_index, content = row
             if not content:
                 continue
             if self._align == "right":
                 padding = max(0, width - len(content))
                 if padding:
                     text.append(" " * padding)
-            if line_index == self._current:
-                text.append(content, style=f"bold {LIME}")
+            if kind == "current":
+                style = f"bold {LIME}"
+            elif kind == "previous":
+                style = names.ARTIST_COLOR
+            elif kind == "blank":
+                style = ""
             else:
-                text.append(content, style=f"dim {names.ARTIST_COLOR}")
+                style = self._fade_color(row, height)
+            text.append(content, style=style)
         return text
 
 
@@ -294,7 +308,7 @@ class MetadataView(Static):
             if index:
                 text.append("\n")
             text.append(prefix, style=f"bold {META_DIM}")
-            text.append(value, style=names.ARTIST_COLOR)
+            text.append(value, style=f"bold {WHITE}")
         return text
 
 
@@ -373,11 +387,14 @@ class ProgressLine(Static):
 
 
 class GlyphButton(Static):
-    """Кликабельный глиф управления."""
+    """Кликабельная кнопка управления (глиф или текст)."""
 
     def __init__(self, glyph: str, method: str, id: str) -> None:
         super().__init__(glyph, id=id)
         self._method = method
+
+    def set_label(self, label: str) -> None:
+        self.update(label)
 
     async def on_click(self, event: events.Click) -> None:
         event.stop()
@@ -385,12 +402,12 @@ class GlyphButton(Static):
 
 
 class TransportBar(Horizontal):
-    """Глифы ⏮ ⏯ ⏭ под строкой воспроизведения."""
+    """Кнопки ⏮ play/pause ⏭ под строкой воспроизведения."""
 
     def __init__(self) -> None:
         super().__init__(
             GlyphButton("⏮", "action_prev_track", "btn-prev"),
-            GlyphButton("⏯", "action_toggle_pause", "btn-play"),
+            GlyphButton(PLAY_LABEL, "action_toggle_pause", "btn-play"),
             GlyphButton("⏭", "action_next_track", "btn-next"),
             id="transport",
         )
@@ -485,7 +502,7 @@ class PlayerApp(App):
     #wide-right {
         width: 1fr;
         height: 1fr;
-        margin-left: 2;
+        margin-left: 4;
         padding: 0 1;
     }
 
@@ -569,7 +586,7 @@ class PlayerApp(App):
         Binding("shift+right", "seek_forward_long", "+30s"),
         Binding("n", "next_track", "Next"),
         Binding("p", "prev_track", "Prev"),
-        Binding("l", "toggle_lyrics", "Lyrics"),
+        Binding("1", "toggle_lyrics", "Lyrics"),
         Binding("L", "refresh_lyrics", "Reload lyrics"),
         Binding("q", "quit", "Quit"),
     ]
@@ -580,7 +597,10 @@ class PlayerApp(App):
         self.tracks = list(tracks)
         self.index = 0
         self.player = player or MpvPlayer()
-        self._eof_handled = False
+        self._finished = False
+        self._paused = True
+        self._position = 0.0
+        self._duration = 0.0
         self._closed = False
         self._lyrics_mode = False
         self._wide_mode = False
@@ -609,7 +629,7 @@ class PlayerApp(App):
             with Vertical(id="wide-view"):
                 with Horizontal(id="wide-top"):
                     yield GlyphButton("⏮", "action_prev_track", "wide-btn-prev")
-                    yield GlyphButton("⏯", "action_toggle_pause", "wide-btn-play")
+                    yield GlyphButton(PLAY_LABEL, "action_toggle_pause", "wide-btn-play")
                     yield GlyphButton("⏭", "action_next_track", "wide-btn-next")
                     yield Static("00:00", id="wide-elapsed")
                     yield WideProgress()
@@ -650,12 +670,42 @@ class PlayerApp(App):
         await self._load(0)
         self.set_interval(0.25, self._tick)
 
+    def _set_paused_state(self, paused: bool) -> None:
+        paused = bool(paused)
+        if self._paused == paused:
+            return
+        self._paused = paused
+        label = PLAY_LABEL if paused else PAUSE_LABEL
+        for selector in ("#btn-play", "#wide-btn-play"):
+            try:
+                self.query_one(selector, GlyphButton).set_label(label)
+            except Exception:
+                pass
+
+    def _sync_playback_views(self, position: float, duration: float) -> None:
+        self._position = max(0.0, float(position or 0))
+        self._duration = max(0.0, float(duration or 0))
+        try:
+            self.query_one(ProgressLine).set(self._position, self._duration)
+            self.query_one(WideProgress).set(self._position, self._duration)
+            self.query_one("#wide-elapsed", Static).update(
+                format_time(self._position)
+            )
+            self.query_one("#wide-total", Static).update(
+                format_time(self._duration)
+            )
+            for view in self.query(LyricsView):
+                view.set_position(self._position)
+        except Exception:
+            pass
+
     def _show_message(self, title: str, subtitle: str = "") -> None:
         self.query_one(NamesArt).set_track(title, "")
         self.query_one("#album", Static).update(subtitle)
         self.query_one(MetadataView).set_track(title, "", subtitle)
         self._set_cover(None)
         self._lyrics_generation += 1
+        self._set_paused_state(True)
         self._set_lyrics_state([], "")
         self._apply_layout()
 
@@ -814,7 +864,7 @@ class PlayerApp(App):
     async def _load(self, index: int) -> None:
         self.index = index
         track = self.tracks[index]
-        self._eof_handled = False
+        self._finished = False
         self._wide_show_cava = False
 
         self.query_one(NamesArt).set_track(track.display_title, track.display_artist)
@@ -823,12 +873,7 @@ class PlayerApp(App):
             track.display_title, track.display_artist, track.album
         )
         self._set_cover(artwork.extract_cover(track.path))
-        self.query_one(ProgressLine).set(0, track.duration)
-        self.query_one(WideProgress).set(0, track.duration)
-        self.query_one("#wide-elapsed", Static).update(format_time(0))
-        self.query_one("#wide-total", Static).update(format_time(track.duration))
-        for view in self.query(LyricsView):
-            view.set_position(0)
+        self._sync_playback_views(0.0, track.duration)
         self._begin_lyrics_lookup(track)
         self._apply_layout()
 
@@ -837,6 +882,8 @@ class PlayerApp(App):
             await self.player.set_pause(False)
         except (MpvError, asyncio.TimeoutError):
             pass
+        else:
+            self._set_paused_state(False)
 
     def _begin_lyrics_lookup(self, track: Track, *, refresh: bool = False) -> None:
         """Сбрасывает экран и запускает поиск в фоне, не задерживая mpv."""
@@ -892,29 +939,52 @@ class PlayerApp(App):
         if not self.tracks:
             return
         try:
-            position = await self.player.try_get_property("time-pos", 0.0)
+            position = await self.player.try_get_property(
+                "time-pos", self._position
+            )
             duration = await self.player.try_get_property(
                 "duration", self.tracks[self.index].duration
             )
             eof = await self.player.try_get_property("eof-reached", False)
+            paused = await self.player.try_get_property("pause", self._paused)
         except Exception:
             return
 
-        self.query_one(ProgressLine).set(position, duration)
-        self.query_one(WideProgress).set(position, duration)
-        self.query_one("#wide-elapsed", Static).update(format_time(position))
-        self.query_one("#wide-total", Static).update(format_time(duration))
-        for view in self.query(LyricsView):
-            view.set_position(position)
+        duration = float(duration or self.tracks[self.index].duration or 0)
+        if eof:
+            # Конец трека: останавливаемся здесь, без автоперехода.
+            position = duration
+            self._finished = True
+            self._set_paused_state(True)
+        else:
+            if isinstance(paused, bool):
+                self._set_paused_state(paused)
+        self._sync_playback_views(float(position or 0), duration)
 
-        if eof and not self._eof_handled:
-            self._eof_handled = True
-            await self._advance(1)
-
-    async def _advance(self, step: int) -> None:
+    async def _restart_current(self, *, play: bool) -> None:
+        """Перезапуск текущего трека с нуля (после конца или по previous)."""
         if not self.tracks:
             return
-        await self._load((self.index + step) % len(self.tracks))
+        track = self.tracks[self.index]
+        try:
+            await self.player.load(track.path)
+            await self.player.set_pause(not play)
+        except (MpvError, asyncio.TimeoutError):
+            return
+        self._finished = False
+        self._set_paused_state(not play)
+        self._sync_playback_views(0.0, track.duration)
+
+    async def _rewind_current(self) -> None:
+        if not self.tracks:
+            return
+        try:
+            await self.player.seek_absolute(0.0)
+        except (MpvError, asyncio.TimeoutError):
+            return
+        self._finished = False
+        duration = self._duration or self.tracks[self.index].duration
+        self._sync_playback_views(0.0, duration)
 
     def _apply_standard_lyrics_mode(self, enabled: bool) -> None:
         self._lyrics_mode = enabled
@@ -951,23 +1021,30 @@ class PlayerApp(App):
     async def seek_to_fraction(self, fraction: float) -> None:
         if not self.tracks:
             return
-        duration = self.query_one(ProgressLine).duration or self.tracks[
+        duration = self._duration or self.query_one(ProgressLine).duration or self.tracks[
             self.index
         ].duration
         if duration <= 0:
             return
+        target = fraction * duration
         try:
-            await self.player.seek_absolute(fraction * duration)
+            await self.player.seek_absolute(target)
         except (MpvError, asyncio.TimeoutError):
-            pass
+            return
+        self._finished = False
+        self._sync_playback_views(target, duration)
 
     async def action_toggle_pause(self) -> None:
         if not self.tracks:
             return
+        if self._finished:
+            await self._restart_current(play=True)
+            return
         try:
-            await self.player.toggle_pause()
+            paused = await self.player.toggle_pause()
         except (MpvError, asyncio.TimeoutError):
-            pass
+            return
+        self._set_paused_state(paused)
 
     async def action_seek_back(self) -> None:
         await self._seek(-5)
@@ -990,10 +1067,34 @@ class PlayerApp(App):
             pass
 
     async def action_next_track(self) -> None:
-        await self._advance(1)
+        if not self.tracks:
+            return
+        if self.index + 1 < len(self.tracks):
+            await self._load(self.index + 1)
 
     async def action_prev_track(self) -> None:
-        await self._advance(-1)
+        if not self.tracks:
+            return
+        position = self._position
+        try:
+            live = await self.player.try_get_property("time-pos", position)
+        except Exception:
+            live = position
+        if isinstance(live, (int, float)):
+            position = max(0.0, float(live))
+
+        # Первое нажатие — в начало текущего трека; в начале — предыдущий.
+        if self._finished or position > PREV_RESTART_SECONDS:
+            if self._finished:
+                await self._restart_current(play=False)
+            else:
+                await self._rewind_current()
+            return
+
+        if self.index > 0:
+            await self._load(self.index - 1)
+        elif position > 0:
+            await self._rewind_current()
 
     async def action_quit(self) -> None:
         await self._stop_player()

@@ -13,13 +13,15 @@ from typing import Callable
 from rich.text import Text
 from textual.widgets import Static
 
-from .themes import LIME
+from .themes import LIME, mix_color
 
 # Нижняя часть бара уходит в серый, верхняя — в лайм.
 BAR_LOW = "#3a3a3a"
 BAR_HIGH = LIME
 CAVA_BARS = 64
 CAVA_FRAMERATE = 30
+CAVA_MAX_BARS = 20
+CAVA_MIN_PITCH = 3
 
 PARTIALS = "▁▂▃▄▅▆▇█"
 
@@ -50,21 +52,20 @@ def enabled() -> bool:
     return shutil.which("cava") is not None
 
 
-def _rgb(color: str) -> tuple[int, int, int]:
-    color = color.lstrip("#")
-    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
-
-
-def _lerp(low: tuple[int, int, int], high: tuple[int, int, int], t: float) -> str:
-    t = max(0.0, min(1.0, t))
-    return "#" + "".join(
-        f"{round(a + (b - a) * t):02x}" for a, b in zip(low, high)
-    )
-
-
 def gradient_color(t: float) -> str:
     """Цвет на высоте t (0 — низ, 1 — верх)."""
-    return _lerp(_rgb(BAR_LOW), _rgb(BAR_HIGH), t)
+    return mix_color(BAR_LOW, BAR_HIGH, t)
+
+
+def bar_layout(width: int) -> tuple[int, int]:
+    """Шаг и число колонок: редко, но по всей ширине панели."""
+    if width <= 0:
+        return CAVA_MIN_PITCH, 0
+    pitch = max(
+        CAVA_MIN_PITCH, (width + CAVA_MAX_BARS - 1) // CAVA_MAX_BARS
+    )
+    slots = min(CAVA_MAX_BARS, (width + pitch - 1) // pitch)
+    return pitch, max(1, slots)
 
 
 def resample(values: list[float], count: int) -> list[float]:
@@ -88,7 +89,7 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
     if width <= 0 or height <= 0:
         return Text("")
 
-    slots = max(1, (width + 1) // 2)
+    pitch, slots = bar_layout(width)
     levels = resample(values, slots)
 
     lines: list[str] = []
@@ -111,7 +112,7 @@ def render_bars(values: list[float], width: int, height: int) -> Text:
                 char = " "
             chars.append(char)
             if index != slots - 1:
-                chars.append(" ")
+                chars.append(" " * (pitch - 1))
 
         line = "".join(chars)
         if len(line) < width:

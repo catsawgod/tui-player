@@ -45,6 +45,11 @@ def collect_tracks(arguments: list[str]) -> list[Track]:
             files.append(path)
 
     if files:
+        # Один файл — играем соседей из его папки (next/prev по папке).
+        if len(files) == 1 and not folders and is_audio(files[0]):
+            siblings = scan(files[0].parent)
+            if siblings:
+                return siblings
         return [load_track(path) for path in files if is_audio(path)]
     if folders:
         return scan(folders[0])

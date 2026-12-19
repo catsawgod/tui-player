@@ -51,6 +51,8 @@ class FakePlayer:
 
     async def load(self, path) -> None:
         self.loaded.append(str(path))
+        self.position = 0.0
+        self.eof = False
 
     async def set_pause(self, value: bool) -> None:
         self.paused = value
@@ -61,9 +63,11 @@ class FakePlayer:
 
     async def seek(self, seconds: float) -> None:
         self.seeks.append(seconds)
+        self.position = max(0.0, self.position + seconds)
 
     async def seek_absolute(self, seconds: float) -> None:
         self.absolute_seeks.append(seconds)
+        self.position = seconds
 
     async def try_get_property(self, name, default=None):
         if name == "time-pos":
@@ -72,6 +76,8 @@ class FakePlayer:
             return self.duration
         if name == "eof-reached":
             return self.eof
+        if name == "pause":
+            return self.paused
         return default
 
 
@@ -275,7 +281,7 @@ async def test_lyrics_screen_toggle_and_highlight(tmp_path: Path, monkeypatch):
         await _wait_for_lyrics(pilot, view, count=3)
         assert [line.text for line in view._lines] == ["ONE", "TWO", "THREE"]
 
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is True
         assert app.query_one("#cover-row").display is False
@@ -288,7 +294,7 @@ async def test_lyrics_screen_toggle_and_highlight(tmp_path: Path, monkeypatch):
         styles = " ".join(str(span.style) for span in rendered.spans)
         assert LIME in styles
 
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is False
         assert app.query_one("#cover-row").display is True
@@ -306,7 +312,7 @@ async def test_lyrics_screen_fits_small_window(tmp_path: Path, monkeypatch):
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.pause(0.05)
         await _wait_for_lyrics(pilot, app.query_one(LyricsView))
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         for selector in ("#lyrics", "#progress", "#transport"):
             assert app.query_one(selector).region.bottom <= 24, selector
@@ -384,7 +390,7 @@ async def test_missing_lyrics_shows_status(tmp_path: Path, monkeypatch):
         await _wait_for_lyrics(pilot, view)
         assert view._status == "No synced lyrics"
 
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is True
         assert view._status == "No synced lyrics"
@@ -432,7 +438,7 @@ async def test_wide_layout_structure(tmp_path: Path):
         assert top.region.bottom <= body.region.y
         left = app.query_one("#wide-left").region
         right = app.query_one("#wide-right").region
-        assert left.right <= right.x
+        assert right.x - left.right >= 4
         assert right.right <= 140
         assert body.region.bottom <= 40
 
@@ -517,6 +523,8 @@ async def test_wide_top_row_progress_and_click(tmp_path: Path):
     player = FakePlayer()
     app = PlayerApp(make_tracks(tmp_path), player=player)
     async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        player.position = 3.0
         await pilot.pause(0.3)
         assert app.query_one("#wide-elapsed").render().plain == "00:03"
         assert app.query_one("#wide-total").render().plain == "00:10"
@@ -565,9 +573,10 @@ async def test_wide_lyrics_right_aligned_and_lime(tmp_path: Path, monkeypatch):
     )
 
     player = FakePlayer()
-    player.position = 6.0
     app = PlayerApp(make_tracks(tmp_path), player=player)
     async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        player.position = 6.0
         await pilot.pause(0.3)
         view = app.query_one("#wide-lyrics", LyricsView)
         cava = app.query_one(CavaView)
@@ -611,11 +620,11 @@ async def test_wide_l_toggles_between_lyrics_and_cava(
         cava = app.query_one(CavaView)
         assert view.display is True and cava.display is False
 
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is False and cava.display is True
 
-        await pilot.press("l")
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is True and cava.display is False
 
@@ -636,8 +645,8 @@ async def test_wide_uses_cava_when_no_lyrics(tmp_path: Path, monkeypatch):
         assert cava.display is True
         assert cava._active is True
 
-        # Без лирики `l` не уводит панель с визуализатора.
-        await pilot.press("l")
+        # Без лирики `1` не уводит панель с визуализатора.
+        await pilot.press("1")
         await pilot.pause()
         assert view.display is False and cava.display is True
 
@@ -652,3 +661,237 @@ async def test_standard_layout_unchanged_on_narrow(tmp_path: Path):
         assert app.query_one("#cover-row").display is True
         for selector in ("#album", "#progress", "#transport"):
             assert app.query_one(selector).region.bottom <= 24
+
+
+def _style_at(text: Text, needle: str) -> str:
+    index = text.plain.index(needle)
+    for span in text.spans:
+        if span.start <= index < span.end:
+            return str(span.style)
+    return ""
+
+
+def _brightness(color: str) -> int:
+    color = color.lstrip("#")
+    return int(color[0:2], 16) + int(color[2:4], 16) + int(color[4:6], 16)
+
+
+async def test_wide_metadata_values_are_white(tmp_path: Path):
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        rendered = app.query_one(MetadataView).render()
+        assert "#ffffff" in _style_at(rendered, "First")
+        assert "#ffffff" in _style_at(rendered, "Artist A")
+        # Подпись остаётся серой.
+        assert "#ffffff" not in _style_at(rendered, "Song:")
+
+
+async def test_lyrics_only_one_previous_line_and_fade(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.delenv("TUI_PLAYER_NO_LYRICS", raising=False)
+    sample = [
+        LyricLine(0.0, "LINE ZERO"),
+        LyricLine(1.0, "LINE ONE"),
+        LyricLine(2.0, "LINE TWO"),
+        LyricLine(3.0, "LINE THREE"),
+        LyricLine(4.0, "LINE FOUR"),
+    ]
+    monkeypatch.setattr(
+        "tui_player.app.lyrics.load_lyrics",
+        lambda track, refresh=False: sample,
+    )
+
+    player = FakePlayer()
+    player.position = 2.5
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause(0.3)
+        view = app.query_one("#wide-lyrics", LyricsView)
+        view.set_position(2.5)
+        rendered = view.render()
+        assert isinstance(rendered, Text)
+        lines = rendered.plain.splitlines()
+
+        # Строка 1 — только одна предыдущая, строка 2 — текущая.
+        assert lines[0].strip() == "LINE ONE"
+        assert lines[1].strip() == "LINE TWO"
+        assert lines[2].strip() == "LINE THREE"
+        assert lines[3].strip() == "LINE FOUR"
+        assert "LINE ZERO" not in rendered.plain
+
+        assert LIME in _style_at(rendered, "LINE TWO")
+        assert LIME not in _style_at(rendered, "LINE ONE")
+
+        # Нижние строки темнеют к низу панели.
+        def hex_color(needle: str) -> str:
+            style = _style_at(rendered, needle)
+            return next(
+                (part for part in style.split() if part.startswith("#")), ""
+            )
+
+        first_fade = hex_color("LINE THREE")
+        last_fade = hex_color("LINE FOUR")
+        assert first_fade and last_fade
+        assert _brightness(last_fade) < _brightness(first_fade)
+        assert _brightness(last_fade) < _brightness("#8f8f8f")
+
+
+async def test_play_pause_button_shows_action(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        assert app.query_one("#btn-play").render().plain == "pause"
+        assert app.query_one("#wide-btn-play").render().plain == "pause"
+
+        await pilot.press("space")
+        await pilot.pause()
+        assert player.paused is True
+        assert app.query_one("#btn-play").render().plain == "play"
+        assert app.query_one("#wide-btn-play").render().plain == "play"
+
+        await pilot.press("space")
+        await pilot.pause()
+        assert player.paused is False
+        assert app.query_one("#btn-play").render().plain == "pause"
+
+
+async def test_end_of_track_stops_without_auto_switch(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        assert len(player.loaded) == 1
+
+        player.position = 9.9
+        player.eof = True
+        await pilot.pause(0.35)
+
+        # Автоперехода нет, трек остался первым.
+        assert app.index == 0
+        assert len(player.loaded) == 1
+        assert app.query_one("#btn-play").render().plain == "play"
+        progress = app.query_one(ProgressLine)
+        assert progress.duration == 10.0
+        assert progress.position == 10.0
+
+        # play в конце перезапускает текущий трек с начала.
+        await pilot.press("space")
+        await pilot.pause()
+        assert app.index == 0
+        assert player.loaded[-1].endswith("first.mp3")
+        assert player.eof is False
+        assert app.query_one("#btn-play").render().plain == "pause"
+        assert app.query_one(ProgressLine).position == 0.0
+
+
+async def test_next_stops_at_last_track(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.index == 1
+        assert player.loaded[-1].endswith("second.mp3")
+
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.index == 1
+        assert player.loaded[-1].endswith("second.mp3")
+        assert len(player.loaded) == 2
+
+
+async def test_previous_rewinds_then_switches(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        original = list(player.loaded)
+
+        # Не в начале трека: previous только перематывает в 0.
+        player.position = 5.0
+        await pilot.press("p")
+        await pilot.pause()
+        assert player.loaded == original
+        assert player.absolute_seeks[-1] == 0.0
+        assert app.query_one(ProgressLine).position == 0.0
+
+        # В начале первого трека: остаёмся на нём (перемотка в 0).
+        player.position = 1.0
+        await pilot.press("p")
+        await pilot.pause()
+        assert player.loaded == original
+        assert player.absolute_seeks[-1] == 0.0
+
+        # Перешли на второй, он в начале — previous возвращает на первый.
+        player.position = 0.0
+        await pilot.press("n")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("second.mp3")
+        player.position = 1.0
+        await pilot.press("p")
+        await pilot.pause()
+        assert player.loaded[-1].endswith("first.mp3")
+
+
+async def test_previous_at_end_rewinds_current(tmp_path: Path):
+    player = FakePlayer()
+    app = PlayerApp(make_tracks(tmp_path), player=player)
+    async with app.run_test(size=(90, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.index == 1
+        loaded_before = len(player.loaded)
+
+        player.position = 20.0
+        player.eof = True
+        await pilot.pause(0.35)
+        assert app._finished is True
+
+        # Первое previous — в начало текущего (второго) трека, не на первый.
+        await pilot.press("p")
+        await pilot.pause()
+        assert app.index == 1
+        assert player.loaded[-1].endswith("second.mp3")
+        assert len(player.loaded) == loaded_before + 1
+        assert app.query_one(ProgressLine).position == 0.0
+        assert app.query_one("#btn-play").render().plain == "play"
+        assert player.eof is False
+
+        # Второе previous (уже в начале) — на предыдущий трек.
+        await pilot.press("p")
+        await pilot.pause()
+        assert app.index == 0
+        assert player.loaded[-1].endswith("first.mp3")
+
+
+async def test_key_1_toggles_standard_lyrics_and_l_is_unbound(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.delenv("TUI_PLAYER_NO_LYRICS", raising=False)
+    monkeypatch.setattr(
+        "tui_player.app.lyrics.load_lyrics",
+        lambda track, refresh=False: [LyricLine(0.0, "ONE")],
+    )
+    app = PlayerApp(make_tracks(tmp_path), player=FakePlayer())
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause(0.05)
+        view = app.query_one("#lyrics", LyricsView)
+        await _wait_for_lyrics(pilot, view)
+
+        assert view.display is False
+        await pilot.press("1")
+        await pilot.pause()
+        assert view.display is True
+
+        await pilot.press("1")
+        await pilot.pause()
+        assert view.display is False
+
+        await pilot.press("l")
+        await pilot.pause()
+        assert view.display is False

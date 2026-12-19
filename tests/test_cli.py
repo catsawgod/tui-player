@@ -36,3 +36,25 @@ def test_collect_folder(tmp_path: Path):
 def test_collect_ignores_missing_arguments(tmp_path: Path):
     # Несуществующий путь не должен ронять запуск.
     assert collect_tracks([str(tmp_path / "nope.mp3")]) == []
+
+
+def test_collect_single_file_includes_folder_siblings(tmp_path: Path):
+    first = tmp_path / "a.mp3"
+    second = tmp_path / "b.mp3"
+    (tmp_path / "cover.jpg").write_bytes(b"")
+    first.write_bytes(b"")
+    second.write_bytes(b"")
+
+    tracks = collect_tracks([str(second)])
+    assert [t.path.name for t in tracks] == ["a.mp3", "b.mp3"]
+
+
+def test_collect_multiple_files_keeps_given_order(tmp_path: Path):
+    first = tmp_path / "a.mp3"
+    second = tmp_path / "b.mp3"
+    extra = tmp_path / "c.mp3"
+    for path in (first, second, extra):
+        path.write_bytes(b"")
+
+    tracks = collect_tracks([str(second), str(first)])
+    assert [t.path.name for t in tracks] == ["b.mp3", "a.mp3"]
